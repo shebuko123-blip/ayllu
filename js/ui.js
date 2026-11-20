@@ -82,6 +82,11 @@ export function etiquetaCategoria(categoria) {
   return html`<span class="etiqueta etiqueta--${categoria}">${icono(c.icono)}${c.nombre}</span>`;
 }
 
+/** HU10 CA03: quien la registró pidió respuesta. */
+export function etiquetaPideRespuesta(texto = 'Pide respuesta') {
+  return html`<span class="etiqueta etiqueta--pide-respuesta" data-hu="HU10">${icono('message')}${texto}</span>`;
+}
+
 export function etiquetaImportante() {
   return html`<span class="etiqueta etiqueta--importante" data-hu="HU15">${icono('star')}Importante</span>`;
 }
@@ -261,9 +266,22 @@ export function anunciar(texto) {
  * Devuelve una promesa con true si la persona confirma y false si vuelve o cierra con Esc.
  *
  *   if (await confirmar({ titulo: '¿Cerrar esta situación?', texto: 'La familia verá…', accion: 'Sí, cerrar' })) { … }
+ *
+ * Con "campo" pide además un texto obligatorio (HU34: "¿Cómo se resolvió?") y devuelve ese texto, o false.
+ *   campo: { etiqueta, ayuda, error }
  */
-export function confirmar({ titulo, texto, accion, iconoAccion = 'check', peligro = false, iconoTitulo }) {
+export function confirmar({ titulo, texto, accion, iconoAccion = 'check', peligro = false, iconoTitulo, campo = null }) {
   const dialogo = document.getElementById('dialogo-confirmar');
+  const cajaCampo = document.getElementById('confirmar-campo');
+  pintar(cajaCampo, campo ? html`
+    <div class="campo">
+      <label for="confirmar-entrada">${campo.etiqueta}</label>
+      ${campo.ayuda ? html`<p class="campo__ayuda" id="confirmar-entrada-ayuda">${campo.ayuda}</p>` : ''}
+      <textarea id="confirmar-entrada" class="entrada entrada--larga" rows="3" maxlength="1000" aria-invalid="false"
+        ${campo.ayuda ? html`aria-describedby="confirmar-entrada-ayuda"` : ''}></textarea>
+      ${cajaError('confirmar-entrada')}
+    </div>` : '');
+  const entrada = cajaCampo.querySelector('textarea');
   document.getElementById('confirmar-titulo').textContent = titulo;
   document.getElementById('confirmar-texto').textContent = texto;
   document.getElementById('confirmar-icono')
@@ -274,14 +292,29 @@ export function confirmar({ titulo, texto, accion, iconoAccion = 'check', peligr
   si.className = `boton ${peligro ? 'boton--peligro' : 'boton--primario'}`;
   dialogo.classList.toggle('dialogo--peligro', peligro);
 
+  // Sin el texto pedido no se confirma: el error dice qué falta y el foco vuelve al campo
+  const validar = (evento) => {
+    if (!entrada || entrada.value.trim()) return;
+    evento.preventDefault();
+    mostrarError(entrada, campo.error);
+    entrada.focus();
+  };
+  const alEscribir = () => { if (entrada.value.trim()) limpiarError(entrada); };
+  si.addEventListener('click', validar);
+  entrada?.addEventListener('input', alEscribir);
+
   dialogo.returnValue = '';
   dialogo.showModal();
+  entrada?.focus();
 
   return new Promise((resolver) => {
     dialogo.addEventListener('close', () => {
       const confirmado = dialogo.returnValue === 'si';
+      const valor = entrada?.value.trim() ?? '';
       dialogo.returnValue = '';  // Esc no deja valor: se trata como "volver"
-      resolver(confirmado);
+      si.removeEventListener('click', validar);
+      pintar(cajaCampo, '');
+      resolver(confirmado && campo ? valor : confirmado);
     }, { once: true });
   });
 }

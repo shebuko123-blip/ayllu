@@ -5,16 +5,16 @@
 
 import {
   leer, integrante, usuarioActivo, usuarioActivoId, situacion, situacionesOrdenadas, estadoGeneral, cambiosDeEstado, ESTADOS_GENERALES,
-  destinatariosPosibles, destinatariosPorDefecto, registrarSituacion,
+  destinatariosPosibles, destinatariosPorDefecto, registrarSituacion, diaLocal,
   respondio, debeMarcarRevisada, puedeVer, puedeCerrar,
-  ultimaDecision, opinionPendiente, registrarDecision, puedeDecidir, acuerdoQueAplica, nombreTipo, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
+  pendienteDeRespuesta, ultimaDecision, opinionPendiente, registrarDecision, puedeDecidir, acuerdoQueAplica, nombreTipo, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
 } from '../store.js';
 import { refrescar } from '../router.js';
 import {
-  html, pintar, cabecera, icono, avatar, estadoVacio, etiquetaCategoria, etiquetaImportante, etiquetaEstado, etiquetasRevision,
+  html, pintar, cabecera, icono, avatar, estadoVacio, etiquetaCategoria, etiquetaImportante, etiquetaPideRespuesta, etiquetaEstado, etiquetasRevision,
   CATEGORIAS, listaNombres, mostrarError, limpiarError, cajaError, confirmar, avisar, anunciar, indicadorPasos,
 } from '../ui.js';
-import { fechaHumana, iso } from '../fechas.js';
+import { fechaHumana, fechaDelDia, iso } from '../fechas.js';
 
 const menor = () => leer().familia.menor.nombre;
 const nombre = (id) => integrante(id)?.nombre ?? 'Alguien';
@@ -60,6 +60,7 @@ export function tarjetaSituacion(s) {
         <div class="tarjeta-situacion__etiquetas">
           ${etiquetaCategoria(s.categoria)}
           ${s.importante ? etiquetaImportante() : ''}
+          ${pendienteDeRespuesta(s) ? etiquetaPideRespuesta('Pendiente de respuesta') : ''}
         </div>
         <h3 class="tarjeta-situacion__titulo">
           <a href="#/situaciones/${s.id}">${s.titulo}</a>
@@ -174,9 +175,20 @@ const DESCRIPCION_CATEGORIA = {
   otro: 'Cualquier otra cosa de la casa',
 };
 
+// HU09 CA01 y CA05: el motivo se elige con un toque (nadie tiene que escribir); "Otro" deja escribirlo
+const MOTIVOS = {
+  salud: ['Fiebre', 'Golpe o caída', 'Cita médica'],
+  colegio: ['Reunión', 'Tarea', 'Comunicado'],
+  permiso: ['Salida', 'Cumpleaños', 'Paseo'],
+  otro: ['Comida', 'Ánimo', 'Gastos'],
+};
+
 const MENSAJES = {
   categoria: 'Elija de qué trata para que la familia lo encuentre fácil.',
+  motivo: 'Elija el motivo para que la familia sepa de qué se trata.',
+  motivoOtro: 'Escriba el motivo en pocas palabras.',
   titulo: 'Escriba qué pasó para que la familia lo entienda.',
+  fecha: 'Elija el día en que pasó.',
   destinatarios: 'Elija al menos a una persona para que se entere.',
 };
 
@@ -191,6 +203,11 @@ function nuevoBorrador() {
     titulo: '',
     descripcion: '',
     importante: false,
+    motivo: '',          // una de MOTIVOS o "otro"
+    motivoOtro: '',
+    fecha: diaLocal(),   // hoy por defecto
+    curso: '',
+    requiereRespuesta: false,
     enviadaA: destinatariosPorDefecto(),
     autor: usuarioActivoId(),
     tocados: new Set(),
@@ -198,7 +215,7 @@ function nuevoBorrador() {
 }
 
 function hayAlgoEscrito() {
-  return Boolean(borrador && (borrador.titulo.trim() || borrador.descripcion.trim()));
+  return Boolean(borrador && (borrador.titulo.trim() || borrador.descripcion.trim() || borrador.motivoOtro.trim() || borrador.curso.trim()));
 }
 
 // --- Paso 1 · ¿Qué pasó? -------------------------------------------------------------------
@@ -225,6 +242,38 @@ function paso1() {
 
 // --- Paso 2 · Cuéntelo ---------------------------------------------------------------------
 
+function textoMotivo(b = borrador) {
+  return b.motivo === 'otro' ? b.motivoOtro.trim() : b.motivo;
+}
+
+function campoMotivo() {
+  const opciones = MOTIVOS[borrador.categoria] ?? MOTIVOS.otro;
+  // Si cambió la categoría y el motivo elegido ya no está entre sus opciones, pasa a "Otro" con su texto
+  if (borrador.motivo && borrador.motivo !== 'otro' && !opciones.includes(borrador.motivo)) {
+    borrador.motivoOtro = borrador.motivo;
+    borrador.motivo = 'otro';
+  }
+  return html`
+    <fieldset class="campo campo--grupo" id="motivo" data-hu="HU09">
+      <legend>¿Cuál es el motivo?</legend>
+      <p class="campo__ayuda ayuda-paso">Toque una opción. Si no está, elija «Otro» y escríbalo.</p>
+      ${cajaError('motivo')}
+      <div class="opciones-motivo">
+        ${[...opciones, 'otro'].map((m) => html`
+          <label class="opcion-persona opcion-motivo">
+            <input type="radio" name="motivo" value="${m}" ${borrador.motivo === m ? 'checked' : ''}>
+            <span>${m === 'otro' ? 'Otro' : m}</span>
+          </label>`)}
+      </div>
+      <div class="campo" id="campo-motivo-otro" ${borrador.motivo === 'otro' ? '' : 'hidden'}>
+        <label for="motivo-otro">Escriba el motivo</label>
+        <input type="text" id="motivo-otro" name="motivoOtro" class="entrada" maxlength="60" autocomplete="off"
+          aria-invalid="false" value="${borrador.motivoOtro}">
+        ${cajaError('motivo-otro')}
+      </div>
+    </fieldset>`;
+}
+
 function paso2() {
   const destino = listaNombres(borrador.enviadaA.map(nombre)) || 'su familia';
   return html`
@@ -241,6 +290,8 @@ function paso2() {
       </div>
       <p class="campo__ayuda aviso-voz" id="voz-pronto">${icono('info-circle')} Muy pronto podrá contarlo con su voz. Por ahora, escríbalo.</p>
 
+      ${campoMotivo()}
+
       <div class="campo">
         <label for="titulo">¿Qué pasó, en pocas palabras?</label>
         <p class="campo__ayuda ayuda-paso" id="titulo-ayuda">Por ejemplo: «${menor()} tiene fiebre desde la tarde».</p>
@@ -256,13 +307,36 @@ function paso2() {
           aria-describedby="descripcion-ayuda">${borrador.descripcion}</textarea>
       </div>
 
-      <div class="tarjeta tarjeta--apoyo campo-importante" data-hu="HU15">
+      ${borrador.categoria === 'colegio' ? html`
+        <div class="campo" data-hu="HU10">
+          <label for="curso">Curso o actividad <span class="campo__opcional">(si quiere)</span></label>
+          <p class="campo__ayuda ayuda-paso" id="curso-ayuda">Por ejemplo: «Matemática» o «Educación física».</p>
+          <input type="text" id="curso" name="curso" class="entrada" maxlength="80" autocomplete="off"
+            aria-describedby="curso-ayuda" value="${borrador.curso}">
+        </div>` : ''}
+
+      <div class="campo campo--corto" data-hu="HU09 HU10">
+        <label for="fecha">¿Qué día pasó?</label>
+        <p class="campo__ayuda ayuda-paso" id="fecha-ayuda">Ya está puesto el día de hoy. Cámbielo solo si fue otro día.</p>
+        <input type="date" id="fecha" name="fecha" class="entrada" required aria-describedby="fecha-ayuda"
+          aria-invalid="false" value="${borrador.fecha}">
+        ${cajaError('fecha')}
+      </div>
+
+      <div class="tarjeta tarjeta--apoyo campo-importante" data-hu="HU15 HU10">
         <label class="interruptor">
           <span>
             ${icono('star')} Es importante
             <span class="interruptor__estado" id="importante-ayuda">Márquelo si ${destino} debe enterarse pronto. Se verá con una estrella y primero en su lista.</span>
           </span>
           <input type="checkbox" role="switch" id="importante" name="importante" aria-describedby="importante-ayuda" ${borrador.importante ? 'checked' : ''}>
+        </label>
+        <label class="interruptor" data-hu="HU10">
+          <span>
+            ${icono('message')} Necesito que me respondan
+            <span class="interruptor__estado" id="requiere-ayuda">${destino} verá que usted espera su respuesta.</span>
+          </span>
+          <input type="checkbox" role="switch" id="requiere-respuesta" name="requiereRespuesta" aria-describedby="requiere-ayuda" ${borrador.requiereRespuesta ? 'checked' : ''}>
         </label>
       </div>
     </div>`;
@@ -272,6 +346,7 @@ function paso2() {
 
 function paso3() {
   const c = CATEGORIAS[borrador.categoria];
+  const apoyos = destinatariosPosibles(borrador.autor).filter((p) => p.rol === 'apoyo');
   return html`
     <div class="paso__cuerpo">
       <h2 class="paso__titulo" id="paso-titulo" tabindex="-1">Revise antes de enviar</h2>
@@ -284,16 +359,25 @@ function paso3() {
           <dd class="resumen__accion"><button type="button" class="boton boton--fantasma" data-ir-paso="1">${icono('pencil')}Cambiar<span class="visualmente-oculto"> de qué trata (${c.nombre})</span></button></dd>
         </div>
         <div class="resumen__fila">
+          <dt>Motivo</dt>
+          <dd>${textoMotivo()}${borrador.curso.trim() ? ` · ${borrador.curso.trim()}` : ''}</dd>
+          <dd class="resumen__accion"><button type="button" class="boton boton--fantasma" data-ir-paso="2" data-enfocar="motivo">${icono('pencil')}Cambiar<span class="visualmente-oculto"> el motivo</span></button></dd>
+        </div>
+        <div class="resumen__fila">
           <dt>Qué pasó</dt>
           <dd>
             <p class="resumen__titulo">${borrador.titulo}</p>
             ${borrador.descripcion ? html`<p class="resumen__texto">${borrador.descripcion}</p>` : ''}
+            <p class="resumen__texto">${fechaDelDia(borrador.fecha)}</p>
           </dd>
           <dd class="resumen__accion"><button type="button" class="boton boton--fantasma" data-ir-paso="2" data-enfocar="titulo">${icono('pencil')}Cambiar<span class="visualmente-oculto"> qué pasó</span></button></dd>
         </div>
         <div class="resumen__fila">
-          <dt>Importante</dt>
-          <dd>${borrador.importante ? etiquetaImportante() : 'No'}</dd>
+          <dt>Importante y respuesta</dt>
+          <dd class="estados">
+            ${borrador.importante ? etiquetaImportante() : html`<span>No es importante.</span>`}
+            ${borrador.requiereRespuesta ? etiquetaPideRespuesta() : html`<span>No pide respuesta.</span>`}
+          </dd>
           <dd class="resumen__accion"><button type="button" class="boton boton--fantasma" data-ir-paso="2" data-enfocar="importante">${icono('pencil')}Cambiar<span class="visualmente-oculto"> si es importante</span></button></dd>
         </div>
       </dl>
@@ -303,7 +387,7 @@ function paso3() {
         <p class="campo__ayuda ayuda-paso">Le llegará en AYLLU y usted verá cuando la revise.</p>
         ${cajaError('destinatarios')}
         <div class="opciones-persona__lista">
-          ${destinatariosPosibles(borrador.autor).map((p) => html`
+          ${destinatariosPosibles(borrador.autor).filter((p) => p.rol !== 'apoyo').map((p) => html`
             <label class="opcion-persona">
               <input type="checkbox" name="destinatario" value="${p.id}" ${borrador.enviadaA.includes(p.id) ? 'checked' : ''}>
               ${avatar(p)}
@@ -314,6 +398,22 @@ function paso3() {
             </label>`)}
         </div>
       </fieldset>
+      ${apoyos.length ? html`
+        <fieldset class="campo campo--grupo" id="apoyo" data-hu="HU25">
+          <legend>¿Quiere que ${listaNombres(apoyos.map((p) => p.nombre))} también la ${apoyos.length > 1 ? 'vean' : 'vea'}? <span class="campo__opcional">(si quiere)</span></legend>
+          <p class="campo__ayuda ayuda-paso">Solo verá esta situación. Lo que puede hacer en la familia no cambia.</p>
+          <div class="opciones-persona__lista">
+            ${apoyos.map((p) => html`
+              <label class="opcion-persona">
+                <input type="checkbox" name="destinatario" value="${p.id}" ${borrador.enviadaA.includes(p.id) ? 'checked' : ''}>
+                ${avatar(p)}
+                <span class="opcion-persona__texto">
+                  <strong>${p.nombre}</strong>
+                  <span class="opcion-persona__rol">${rolCorto(p)}</span>
+                </span>
+              </label>`)}
+          </div>
+        </fieldset>` : ''}
     </div>`;
 }
 
@@ -335,11 +435,24 @@ function validarPaso(form) {
     errores.push(form.querySelector('#categoria'));
     mostrarError(errores.at(-1), MENSAJES.categoria);
   }
-  if (borrador.paso === 2 && !borrador.titulo.trim()) {
-    errores.push(form.querySelector('#titulo'));
-    mostrarError(errores.at(-1), MENSAJES.titulo);
+  if (borrador.paso === 2) {
+    if (!borrador.motivo) {
+      errores.push(form.querySelector('#motivo'));
+      mostrarError(errores.at(-1), MENSAJES.motivo);
+    } else if (borrador.motivo === 'otro' && !borrador.motivoOtro.trim()) {
+      errores.push(form.querySelector('#motivo-otro'));
+      mostrarError(errores.at(-1), MENSAJES.motivoOtro);
+    }
+    if (!borrador.titulo.trim()) {
+      errores.push(form.querySelector('#titulo'));
+      mostrarError(errores.at(-1), MENSAJES.titulo);
+    }
+    if (!borrador.fecha) {
+      errores.push(form.querySelector('#fecha'));
+      mostrarError(errores.at(-1), MENSAJES.fecha);
+    }
   }
-  if (borrador.paso === 3 && !borrador.enviadaA.length) {
+  if (borrador.paso === 3 && !borrador.enviadaA.some((id) => integrante(id)?.rol !== 'apoyo')) {
     errores.push(form.querySelector('#destinatarios'));
     mostrarError(errores.at(-1), MENSAJES.destinatarios);
   }
@@ -384,6 +497,10 @@ function enviar() {
     descripcion: borrador.descripcion,
     importante: borrador.importante,
     enviadaA: borrador.enviadaA,
+    motivo: textoMotivo(),
+    fecha: borrador.fecha,
+    curso: borrador.curso,
+    requiereRespuesta: borrador.requiereRespuesta,
   });
   const nombres = listaNombres(borrador.enviadaA.map(nombre));
   const varios = borrador.enviadaA.length > 1;
@@ -470,6 +587,10 @@ export function vistaRegistrar({ query }) {
       // Lo escrito se guarda en el borrador en cada tecla (nada se pierde al cambiar de paso)
       form.addEventListener('input', (evento) => {
         const campo = evento.target;
+        if (campo.name === 'motivoOtro' || campo.name === 'curso') {
+          borrador[campo.name] = campo.value;
+          if (campo.value.trim() && campo.getAttribute('aria-invalid') === 'true') limpiarError(campo);
+        }
         if (campo.name === 'titulo' || campo.name === 'descripcion') {
           borrador[campo.name] = campo.value;
           borrador.tocados.add(campo.name);
@@ -483,11 +604,22 @@ export function vistaRegistrar({ query }) {
         if (campo.name === 'categoria') {
           borrador.categoria = campo.value;
           limpiarError(form.querySelector('#categoria'));
+        } else if (campo.name === 'motivo') {
+          borrador.motivo = campo.value;
+          limpiarError(form.querySelector('#motivo'));
+          const otro = form.querySelector('#campo-motivo-otro');
+          otro.hidden = campo.value !== 'otro';
+          if (!otro.hidden) form.querySelector('#motivo-otro').focus();
+        } else if (campo.name === 'fecha') {
+          borrador.fecha = campo.value;
+          if (campo.value) limpiarError(campo);
+        } else if (campo.name === 'requiereRespuesta') {
+          borrador.requiereRespuesta = campo.checked;
         } else if (campo.name === 'importante') {
           borrador.importante = campo.checked;
         } else if (campo.name === 'destinatario') {
           borrador.enviadaA = [...form.querySelectorAll('input[name="destinatario"]:checked')].map((i) => i.value);
-          if (borrador.enviadaA.length) limpiarError(form.querySelector('#destinatarios'));
+          if (borrador.enviadaA.some((id) => integrante(id)?.rol !== 'apoyo')) limpiarError(form.querySelector('#destinatarios'));
           const texto = form.querySelector('#texto-enviar');
           if (texto) texto.textContent = textoEnviar();
         }
@@ -694,6 +826,8 @@ function acciones(s, yo) {
     return html`
       <section class="tarjeta tarjeta--apoyo cierre" aria-labelledby="titulo-cierre" data-hu="HU34">
         <h2 id="titulo-cierre" class="titulo-chico" tabindex="-1">${icono('circle-check')} Esta situación está atendida</h2>
+        ${s.resultado ? html`<p><strong>Cómo se resolvió:</strong> ${s.resultado}</p>` : ''}
+        <p>Ya no se puede responder, decidir ni corregir.</p>
         ${puedeCerrar(yo) ? html`
           <p>Si vuelve a pasar algo, puede abrirla otra vez. Todo lo anterior se mantiene en el hilo.</p>
           <div class="grupo-botones">
@@ -734,14 +868,20 @@ async function alAccionar(evento, s) {
   if (!boton) return;
 
   if (boton.dataset.accion === 'cerrar') {
-    const si = await confirmar({
+    // HU34 CA01–CA02 y HU48: el mismo modal pide cómo se resolvió; sin eso no se cierra
+    const resultado = await confirmar({
       titulo: '¿Cerrar esta situación?',
-      texto: 'La familia verá que ya quedó atendida. Si hace falta, podrá volver a abrirla.',
+      texto: 'La familia verá que ya quedó atendida y cómo se resolvió. Si hace falta, podrá volver a abrirla.',
       accion: 'Sí, cerrar',
       iconoAccion: 'circle-check',
+      campo: {
+        etiqueta: '¿Cómo se resolvió?',
+        ayuda: 'Por ejemplo: «Le bajó la fiebre y mañana va al colegio».',
+        error: 'Cuente en pocas palabras cómo se resolvió para que la familia lo sepa.',
+      },
     });
-    if (!si) return;
-    cerrarSituacion(s.id);
+    if (!resultado) return;
+    cerrarSituacion(s.id, resultado);
     document.getElementById('titulo-cierre')?.focus();
     avisar('Listo. La situación está atendida y la familia ya lo ve.');
   }
@@ -799,6 +939,17 @@ function montarDecision(contenedor, s) {
   });
 }
 
+/** Motivo, curso y día en que pasó (HU09 CA01, HU10 CA01). */
+function datosSituacion(s) {
+  if (!s.motivo && !s.fecha) return '';
+  return html`
+    <dl class="detalle__datos" data-hu="HU09 HU10">
+      ${s.motivo ? html`<div><dt>Motivo:</dt><dd>${s.motivo}</dd></div>` : ''}
+      ${s.curso ? html`<div><dt>Curso o actividad:</dt><dd>${s.curso}</dd></div>` : ''}
+      ${s.fecha ? html`<div><dt>Pasó:</dt><dd>${fechaDelDia(s.fecha)}</dd></div>` : ''}
+    </dl>`;
+}
+
 export function vistaDetalle({ params }) {
   const s = situacion(params.id);
   if (!s) {
@@ -840,8 +991,10 @@ export function vistaDetalle({ params }) {
           <div class="grupo-etiquetas">
             ${etiquetaCategoria(s.categoria)}
             ${s.importante ? etiquetaImportante() : ''}
+            ${pendienteDeRespuesta(s) ? etiquetaPideRespuesta('Pendiente de respuesta') : ''}
           </div>
           <h1 id="titulo-detalle" tabindex="-1">${s.titulo}</h1>
+          ${datosSituacion(s)}
           <p class="detalle__meta">
             ${avatar(autor)}
             <span>Registrada por ${s.autor === yo.id ? 'usted' : autor?.nombre} · <time datetime="${iso(s.creadaEn)}">${fechaHumana(s.creadaEn)}</time></span>

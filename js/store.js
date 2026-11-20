@@ -193,11 +193,20 @@ export function destinatariosPorDefecto(autorId = usuarioActivoId()) {
   return (elegidos.length ? elegidos : posibles.slice(0, 1)).map((i) => i.id);
 }
 
+/** "2026-11-19" en la hora de quien usa la página (no en UTC: de noche en Lima cambiaría el día). */
+export function diaLocal(fecha = new Date()) {
+  const d = new Date(fecha);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /**
  * Guarda una situación nueva y la envía (eventos "registrada" y "enviada").
  * Devuelve { id, guardado }: guardado es false si el navegador no pudo guardarla (queda solo en esta pestaña).
  */
-export function registrarSituacion({ categoria, titulo, descripcion = '', importante = false, enviadaA = [] }) {
+export function registrarSituacion({
+  categoria, titulo, descripcion = '', importante = false, enviadaA = [],
+  motivo = '', fecha = null, curso = '', requiereRespuesta = false,
+}) {
   const autor = usuarioActivoId();
   const ahora = new Date().toISOString();
   const id = `s-${Date.now().toString(36)}`;
@@ -211,6 +220,15 @@ export function registrarSituacion({ categoria, titulo, descripcion = '', import
       titulo: titulo.trim(),
       descripcion: descripcion.trim(),
       importante: Boolean(importante),
+      motivo: motivo.trim(),                                  // HU09 CA01
+      fecha: fecha || diaLocal(ahora),                       // cuándo pasó (AAAA-MM-DD); hoy por defecto
+      curso: categoria === 'colegio' ? curso.trim() : '',     // HU10 CA01
+      requiereRespuesta: Boolean(requiereRespuesta),          // HU10 CA03
+      // HU25 CA05: familiares de apoyo incluidos en el envío (sus permisos generales no cambian)
+      incluirApoyo: enviadaA.filter((id) => s.integrantes.find((i) => i.id === id)?.rol === 'apoyo'),
+      resultado: null,
+      original: null,
+      corregidaEn: null,
       audio: null,
       transcripcion: null,
       autor,
@@ -263,6 +281,7 @@ export function marcarRevisada(id, personaId = usuarioActivoId()) {
 /** Respuesta de un destinatario (HU26). Si alguien ya decidió, queda como observación (CA04). */
 export function responder(id, texto, personaId = usuarioActivoId()) {
   return cambiarSituacion(id, (s) => {
+    if (s.estado === 'cerrada') return;  // HU34 CA04: una situación atendida no admite cambios
     if (!s.revisadaPor?.[personaId]) {
       s.revisadaPor = { ...s.revisadaPor, [personaId]: new Date().toISOString() };
       agregarEvento(s, 'revisada', personaId);
@@ -272,10 +291,14 @@ export function responder(id, texto, personaId = usuarioActivoId()) {
   });
 }
 
-export function cerrarSituacion(id, personaId = usuarioActivoId()) {
-  if (!puedeCerrar(integrante(personaId))) return false;
+/** HU34: cerrar exige contar cómo se resolvió (CA02). El resultado queda en la situación y en el hilo. */
+export function cerrarSituacion(id, resultado, personaId = usuarioActivoId()) {
+  const texto = String(resultado ?? '').trim();
+  if (!texto || !puedeCerrar(integrante(personaId))) return false;
   return cambiarSituacion(id, (s) => {
-    agregarEvento(s, 'cerrada', personaId);
+    if (s.estado === 'cerrada') return;
+    agregarEvento(s, 'cerrada', personaId, texto);
+    s.resultado = texto;
     s.estado = 'cerrada';
   });
 }
@@ -285,6 +308,7 @@ export function reabrirSituacion(id, personaId = usuarioActivoId()) {
   if (!puedeCerrar(integrante(personaId))) return false;
   return cambiarSituacion(id, (s) => {
     agregarEvento(s, 'reabierta', personaId);
+    s.resultado = null;  // el resultado anterior sigue en el hilo
     s.estado = estadoAbierto(s);
   });
 }
@@ -303,7 +327,13 @@ export function pendientesDe(personaId = usuarioActivoId()) {
   return leer().situaciones
     .filter((s) => s.enviadaA.includes(personaId) && s.estado !== 'cerrada'
       && (!respondio(s, personaId) || opinionPendiente(s, personaId)))
-    .sort((a, b) => (b.importante - a.importante) || a.creadaEn.localeCompare(b.creadaEn));
+    .sort((a, b) => (b.importante - a.importante) || (b.requiereRespuesta - a.requiereRespuesta)
+      || a.creadaEn.localeCompare(b.creadaEn));
+}
+
+/** HU10 escenario 2: pidió respuesta y nadie respondió todavía. */
+export function pendienteDeRespuesta(s) {
+  return Boolean(s.requiereRespuesta) && s.estado !== 'cerrada' && !s.eventos.some((e) => e.tipo === 'respuesta');
 }
 
 // --- Decisiones (HU31, HU28) -------------------------------------------------------
@@ -328,6 +358,7 @@ export function opinionPendiente(s, personaId = usuarioActivoId()) {
 /** HU31: quien cuida deja escrito qué decidió; puede pedir la opinión de quienes la recibieron. */
 export function registrarDecision(id, texto, { pideOpinion = false } = {}, personaId = usuarioActivoId()) {
   return cambiarSituacion(id, (s) => {
+    if (s.estado === 'cerrada') return;
     agregarEvento(s, 'decision', personaId, texto.trim(), pideOpinion ? { pideOpinion: true } : {});
   });
 }
@@ -665,6 +696,14 @@ function crearDatosEjemplo() {
         descripcion: 'Le di paracetamol como dijo la doctora y le estoy poniendo paños. Si en la noche sigue, le aviso.',
         importante: true,
         // La nota de voz de ejemplo se agrega en la fase 6 (assets/videos/nota-ejemplo.m4a)
+        motivo: 'Fiebre',
+        fecha: diaLocal(fiebreCreada),
+        curso: '',
+        requiereRespuesta: true,
+        incluirApoyo: [],
+        resultado: null,
+        original: null,
+        corregidaEn: null,
         audio: { url: '../assets/videos/nota-ejemplo.m4a', duracion: 20 },
         transcripcion: 'Mía tiene fiebre desde la tarde. Le di paracetamol como dijo la doctora y le estoy poniendo paños. Si en la noche sigue, te aviso.',
         autor: 'rosa',
@@ -685,6 +724,14 @@ function crearDatosEjemplo() {
         titulo: 'Permiso para el cumpleaños de Lucía',
         descripcion: 'La mamá de Lucía invitó a Mía a su cumpleaños el sábado de 3 a 7 p. m. en su casa de Surquillo. ¿Le doy permiso?',
         importante: false,
+        motivo: 'Cumpleaños',
+        fecha: diaLocal(permisoCreada),
+        curso: '',
+        requiereRespuesta: true,
+        incluirApoyo: [],
+        resultado: null,
+        original: null,
+        corregidaEn: null,
         audio: null,
         transcripcion: null,
         autor: 'rosa',
@@ -703,6 +750,14 @@ function crearDatosEjemplo() {
         titulo: 'Reunión de padres el viernes',
         descripcion: 'La profesora citó a los padres el viernes a las 6 p. m. para hablar de las notas del bimestre. ¿Puede conectarse o voy yo?',
         importante: false,
+        motivo: 'Reunión',
+        fecha: diaLocal(reunionCreada),
+        curso: 'Reunión de padres',
+        requiereRespuesta: true,
+        incluirApoyo: [],
+        resultado: null,
+        original: null,
+        corregidaEn: null,
         audio: null,
         transcripcion: null,
         autor: 'rosa',
@@ -722,6 +777,14 @@ function crearDatosEjemplo() {
         titulo: 'Le faltan los útiles de arte',
         descripcion: 'Piden témperas, pinceles y un block para el lunes. En la librería me dijeron que cuesta unos 35 soles.',
         importante: false,
+        motivo: 'Útiles',
+        fecha: diaLocal(utilesCreada),
+        curso: 'Arte',
+        requiereRespuesta: true,
+        incluirApoyo: [],
+        resultado: null,
+        original: null,
+        corregidaEn: null,
         audio: null,
         transcripcion: null,
         autor: 'rosa',
@@ -740,6 +803,14 @@ function crearDatosEjemplo() {
         titulo: 'Vacuna de los 8 años',
         descripcion: 'En la posta le toca la vacuna esta semana. Hay que llevar la tarjeta de vacunación.',
         importante: false,
+        motivo: 'Cita médica',
+        fecha: diaLocal(vacunaCreada),
+        curso: '',
+        requiereRespuesta: false,
+        incluirApoyo: [],
+        resultado: 'La llevé a la posta y ya está vacunada. La tarjeta quedó al día.',
+        original: null,
+        corregidaEn: null,
         audio: null,
         transcripcion: null,
         autor: 'rosa',
@@ -752,7 +823,7 @@ function crearDatosEjemplo() {
           evento('revisada', 'jorge', diaHora(9, 20, 10)),
           evento('respuesta', 'jorge', diaHora(9, 20, 14), 'Gracias, mamá. La tarjeta está en el cajón del ropero.'),
           evento('decision', 'rosa', diaHora(8, 9, 30), 'La llevé a la posta en la mañana. Ya está vacunada.'),
-          evento('cerrada', 'rosa', diaHora(8, 9, 32)),
+          evento('cerrada', 'rosa', diaHora(8, 9, 32), 'La llevé a la posta y ya está vacunada. La tarjeta quedó al día.'),
         ],
         estado: 'cerrada',
       },
@@ -762,6 +833,14 @@ function crearDatosEjemplo() {
         titulo: 'Se cayó en el recreo',
         descripcion: 'Llamaron del colegio: Mía se raspó la rodilla en el recreo. La recogí y la curé en casa.',
         importante: true,
+        motivo: 'Golpe o caída',
+        fecha: diaLocal(caidaCreada),
+        curso: '',
+        requiereRespuesta: false,
+        incluirApoyo: [],
+        resultado: 'Solo fue un raspón. La curé en casa y ya no le duele.',
+        original: null,
+        corregidaEn: null,
         audio: null,
         transcripcion: null,
         autor: 'rosa',
@@ -774,7 +853,7 @@ function crearDatosEjemplo() {
           evento('decision', 'rosa', despues(caidaCreada, 40), 'La curé con agua oxigenada y una gasa. No fue necesario ir a la posta.'),
           evento('revisada', 'jorge', diaHora(4, 22, 5)),
           evento('respuesta', 'jorge', diaHora(4, 22, 9), 'Bien hecho, mamá. Si se le hincha, avíseme.'),
-          evento('cerrada', 'rosa', diaHora(3, 10, 0)),
+          evento('cerrada', 'rosa', diaHora(3, 10, 0), 'Solo fue un raspón. La curé en casa y ya no le duele.'),
         ],
         estado: 'cerrada',
       },

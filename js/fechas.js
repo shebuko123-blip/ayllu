@@ -35,6 +35,19 @@ export function fechaHumana(iso, ahora = new Date()) {
   return (mismoAnio ? formatoFecha : formatoFechaAnio).format(fecha);
 }
 
+/** Un día sin hora (campo "fecha" de una situación, "AAAA-MM-DD"): "hoy", "ayer", "martes 17 de noviembre". */
+export function fechaDelDia(dia, ahora = new Date()) {
+  if (!dia) return '';
+  const [a, m, d] = dia.split('-').map(Number);
+  const fecha = new Date(a, m - 1, d);
+  const dias = diasEntre(fecha, ahora);
+  if (dias === 0) return 'hoy';
+  if (dias === 1) return 'ayer';
+  if (dias === -1) return 'mañana';
+  const texto = `${formatoDia.format(fecha)} ${(fecha.getFullYear() === ahora.getFullYear() ? formatoFecha : formatoFechaAnio).format(fecha)}`;
+  return texto;
+}
+
 /** Cuánto tiempo pasó: "hace 3 horas", "hace 2 días", "hace un momento". */
 export function hace(iso, ahora = new Date()) {
   const minutos = Math.round((ahora - new Date(iso)) / 60000);
