@@ -126,7 +126,9 @@ export function textoAviso({ evento, situacion }, verPor = usuarioActivoId()) {
     case 'enviada': return situacion.enviadaA.includes(verPor) ? `${quien} le envió ${titulo}` : `${quien} envió ${titulo}`;
     case 'revisada': return `${quien} vio ${titulo}`;
     case 'respuesta': return `${quien} respondió sobre ${titulo}`;
-    case 'decision': return `${quien} registró una decisión sobre ${titulo}`;
+    case 'decision': return evento.pideOpinion && situacion.enviadaA.includes(verPor)
+      ? `${quien} le pide su opinión sobre una decisión: ${titulo}`
+      : `${quien} registró una decisión sobre ${titulo}`;
     case 'cerrada': return `${quien} cerró ${titulo}`;
     case 'reabierta': return `${quien} volvió a abrir ${titulo}`;
     case 'corregida': return `${quien} corrigió ${titulo}`;

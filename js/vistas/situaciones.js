@@ -6,7 +6,8 @@
 import {
   leer, integrante, usuarioActivo, usuarioActivoId, situacion, situacionesOrdenadas, esperaRespuesta,
   destinatariosPosibles, destinatariosPorDefecto, registrarSituacion,
-  respondio, debeMarcarRevisada, puedeVer, puedeCerrar, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
+  respondio, debeMarcarRevisada, puedeVer, puedeCerrar,
+  ultimaDecision, opinionPendiente, registrarDecision, puedeDecidir, acuerdoQueAplica, nombreTipo, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
 } from '../store.js';
 import { refrescar } from '../router.js';
 import {
@@ -498,7 +499,7 @@ function textoEvento(e, s) {
     case 'enviada': return `Enviada a ${listaNombres(s.enviadaA.map(nombre))}`;
     case 'revisada': return `${quien} la vio`;
     case 'respuesta': return `${quien} respondió`;
-    case 'decision': return `${quien} registró una decisión`;
+    case 'decision': return `${quien} registró una decisión${e.pideOpinion ? ' y pidió opinión' : ''}`;
     case 'cerrada': return `${quien} la cerró`;
     case 'corregida': return `${quien} la corrigió`;
     case 'reabierta': return `${quien} la volvió a abrir`;
@@ -515,11 +516,15 @@ function pendientes(s, yoId) {
   const lista = [];
   if (!s.enviadaA.length) lista.push('Enviar a la familia');
   for (const id of s.enviadaA) {
-    if (respondio(s, id)) continue;
+    if (respondio(s, id) || opinionPendiente(s, id)) continue;  // la opinión pedida reemplaza a la respuesta
     if (id === yoId) lista.push('Su respuesta');
     else if (!s.revisadaPor?.[id]) lista.push(`${nombre(id)} todavía no la ha visto`);
     else lista.push(`Respuesta de ${nombre(id)}`);
   }
+  for (const id of s.enviadaA) {
+    if (opinionPendiente(s, id)) lista.push(id === yoId ? 'Su opinión sobre la decisión' : `Opinión de ${nombre(id)} sobre la decisión`);
+  }
+  if (puedeDecidir(integrante(s.autor)) && !ultimaDecision(s)) lista.push(`Decisión de ${nombre(s.autor)}`);
   lista.push('Cerrar la situación cuando quede resuelta');
   return lista;
 }
@@ -554,7 +559,36 @@ function hilo(s, yoId) {
 // Lo que se escribe en la respuesta sobrevive si la pantalla se vuelve a pintar (otra pestaña)
 const borradoresRespuesta = {};
 
+function formularioOpinion(s, decision) {
+  const autor = nombre(decision.autor);
+  return html`
+    <section class="tarjeta tarjeta--protagonista responder" aria-labelledby="titulo-responder" data-hu="HU28">
+      <h2 id="titulo-responder" class="titulo-chico">${autor} espera su opinión sobre esta decisión</h2>
+      <div class="aviso aviso--info" role="note">
+        ${icono('info-circle')}
+        <div>
+          <p><strong>${autor} decidió · ${fechaHumana(decision.fecha)}</strong></p>
+          <p>«${decision.texto}»</p>
+        </div>
+      </div>
+      <div class="grupo-botones">
+        <button type="button" class="boton boton--primario" data-accion="de-acuerdo">${icono('check')}Estoy de acuerdo</button>
+      </div>
+      <form class="campo" id="form-responder" novalidate>
+        <label for="respuesta">O escriba su comentario</label>
+        <textarea id="respuesta" name="respuesta" class="entrada entrada--larga" rows="3" maxlength="1000"
+          aria-invalid="false">${borradoresRespuesta[s.id] ?? ''}</textarea>
+        ${cajaError('respuesta')}
+        <div class="grupo-botones">
+          <button type="submit" class="boton boton--secundario">${icono('send')}Enviar comentario</button>
+        </div>
+      </form>
+    </section>`;
+}
+
 function formularioRespuesta(s, yo, { primaria }) {
+  const pedida = opinionPendiente(s, yo.id);
+  if (pedida) return formularioOpinion(s, pedida);
   const autor = nombre(s.autor);
   const decision = [...s.eventos].reverse().find((e) => e.tipo === 'decision' && e.autor !== yo.id);
   const yaRespondi = respondio(s, yo.id);
@@ -589,6 +623,53 @@ function formularioRespuesta(s, yo, { primaria }) {
     </section>`;
 }
 
+// --- Acuerdo que aplica (HU27) y decisión (HU31) --------------------------------------------
+
+function cajaAcuerdo(s) {
+  const a = acuerdoQueAplica(s);
+  if (!a) return '';
+  const cuida = leer().integrantes.find((i) => i.rol === 'abuela' || i.rol === 'abuelo');
+  const quien = cuida ? (cuida.id === usuarioActivoId() ? 'usted' : cuida.nombre) : 'quien cuida';
+  const texto = a.tipo === 'consultar'
+    ? `conviene que ${quien} consulte antes de decidir.`
+    : `${quien} puede resolver esto ${nombreTipo('puede-resolver').endsWith('solo') ? 'solo' : 'sola'}.`;
+  return html`
+    <p class="aviso aviso--acuerdo" data-hu="HU27">
+      ${icono(a.tipo === 'consultar' ? 'message' : 'circle-check')}
+      <span>Según lo acordado («${a.tema}»), ${texto} <a href="#/acuerdos">Ver acuerdos</a></span>
+    </p>`;
+}
+
+const borradoresDecision = {};
+
+function formularioDecision(s, { primaria, hayDecision }) {
+  const destino = listaNombres(s.enviadaA.map(nombre));
+  const consultar = acuerdoQueAplica(s)?.tipo === 'consultar';
+  const borrador = borradoresDecision[s.id] ?? { texto: '', pideOpinion: consultar };
+  return html`
+    <section class="tarjeta responder" aria-labelledby="titulo-decidir" data-hu="HU31">
+      <h2 id="titulo-decidir" class="titulo-chico">${hayDecision ? 'Agregar otra decisión' : 'Registrar decisión'}</h2>
+      <p class="texto-suave">Cuente qué hizo o qué decidió.${destino ? ` ${destino} lo verá en el hilo.` : ''}</p>
+      <form class="campo" id="form-decidir" novalidate>
+        <label for="decision">¿Qué decidió?</label>
+        <textarea id="decision" name="decision" class="entrada entrada--larga" rows="3" maxlength="1000"
+          aria-invalid="false">${borrador.texto}</textarea>
+        ${cajaError('decision')}
+        ${s.enviadaA.length ? html`
+          <label class="interruptor">
+            <span>
+              Pedir la opinión de ${destino}
+              <span class="interruptor__estado" id="pide-opinion-ayuda">${destino} verá que usted espera su opinión sobre esta decisión.</span>
+            </span>
+            <input type="checkbox" role="switch" id="pide-opinion" aria-describedby="pide-opinion-ayuda" ${borrador.pideOpinion ? 'checked' : ''}>
+          </label>` : ''}
+        <div class="grupo-botones">
+          <button type="submit" class="boton ${primaria ? 'boton--primario' : 'boton--secundario'}">${icono('check')}Registrar decisión</button>
+        </div>
+      </form>
+    </section>`;
+}
+
 function acciones(s, yo) {
   if (s.estado === 'cerrada') {
     return html`
@@ -603,9 +684,13 @@ function acciones(s, yo) {
   }
 
   const soyDestino = s.enviadaA.includes(yo.id);
-  const debeResponder = soyDestino && !respondio(s, yo.id);
-  // Para quien registró, cerrar es el paso natural cuando ya le respondieron
-  const cerrarEsPrincipal = !soyDestino && s.estado === 'respondida';
+  const debeResponder = soyDestino && (!respondio(s, yo.id) || Boolean(opinionPendiente(s, yo.id)));
+  const decide = puedeDecidir(yo);
+  const hayDecision = Boolean(ultimaDecision(s));
+  // D3: el siguiente paso natural del hilo para quien mira (responder → decidir → cerrar)
+  const decidirEsPrincipal = !debeResponder && decide && !hayDecision;
+  const cerrarEsPrincipal = !debeResponder && !decidirEsPrincipal
+    && ((decide && hayDecision) || (!soyDestino && s.estado === 'respondida'));
 
   if (!puedeCerrar(yo)) {
     // Familiar de apoyo: responde si se la enviaron; cerrar le toca a quien cuida o a los padres
@@ -616,6 +701,7 @@ function acciones(s, yo) {
 
   return html`
     ${soyDestino ? formularioRespuesta(s, yo, { primaria: debeResponder }) : ''}
+    ${decide ? formularioDecision(s, { primaria: decidirEsPrincipal, hayDecision }) : ''}
     <section class="acciones-detalle" aria-label="Otras acciones" data-hu="HU34">
       <button type="button" class="boton ${cerrarEsPrincipal ? 'boton--primario' : 'boton--secundario'}" data-accion="cerrar">
         ${icono('circle-check')}Cerrar situación
@@ -641,6 +727,13 @@ async function alAccionar(evento, s) {
     avisar('Listo. La familia verá que quedó resuelta.');
   }
 
+  if (boton.dataset.accion === 'de-acuerdo') {
+    delete borradoresRespuesta[s.id];
+    responder(s.id, 'Estoy de acuerdo.');
+    document.getElementById('ultimo-evento')?.focus();
+    avisar(`Listo. ${nombre(s.autor)} verá que usted está de acuerdo.`);
+  }
+
   if (boton.dataset.accion === 'reabrir') {
     const si = await confirmar({
       titulo: '¿Volver a abrir esta situación?',
@@ -653,6 +746,38 @@ async function alAccionar(evento, s) {
     document.getElementById('ultimo-evento')?.focus();
     avisar('Listo. La situación está abierta otra vez.', { icono: 'refresh' });
   }
+}
+
+function montarDecision(contenedor, s) {
+  const form = contenedor.querySelector('#form-decidir');
+  if (!form) return;
+  const campo = form.querySelector('#decision');
+  const interruptor = form.querySelector('#pide-opinion');
+  const guardarBorrador = () => {
+    borradoresDecision[s.id] = { texto: campo.value, pideOpinion: Boolean(interruptor?.checked) };
+  };
+  campo.addEventListener('input', () => {
+    guardarBorrador();
+    if (campo.value.trim()) limpiarError(campo);
+  });
+  interruptor?.addEventListener('change', guardarBorrador);
+  form.addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    if (!campo.value.trim()) {
+      mostrarError(campo, 'Escriba qué decidió para que la familia lo sepa.');
+      campo.focus();
+      return;
+    }
+    const texto = campo.value;
+    const pideOpinion = Boolean(interruptor?.checked);
+    const destino = listaNombres(s.enviadaA.map(nombre)) || 'La familia';
+    delete borradoresDecision[s.id];
+    registrarDecision(s.id, texto, { pideOpinion });
+    document.getElementById('ultimo-evento')?.focus();
+    avisar(pideOpinion
+      ? `Listo. ${destino} verá su decisión y que usted espera su opinión.`
+      : `Listo. ${destino} verá su decisión en el hilo.`);
+  });
 }
 
 export function vistaDetalle({ params }) {
@@ -710,6 +835,8 @@ export function vistaDetalle({ params }) {
             <p>${s.descripcion}</p>
           </section>` : ''}
 
+        ${s.estado !== 'cerrada' ? cajaAcuerdo(s) : ''}
+
         <section class="detalle__hilo" aria-labelledby="titulo-hilo">
           <h2 id="titulo-hilo">El hilo</h2>
           <p class="texto-suave">Quién la vio, qué respondió y qué falta.</p>
@@ -725,8 +852,11 @@ export function vistaDetalle({ params }) {
 
       contenedor.querySelector('.detalle').addEventListener('click', (evento) => alAccionar(evento, s));
 
+      montarDecision(contenedor, s);
+
       const form = contenedor.querySelector('#form-responder');
       if (!form) return;
+      const pedida = opinionPendiente(s, yo.id);
       const campo = form.querySelector('#respuesta');
       const mensaje = `Escriba su respuesta para que ${nombre(s.autor)} sepa qué hacer.`;
 
@@ -742,12 +872,13 @@ export function vistaDetalle({ params }) {
           return;
         }
         const observacion = s.eventos.some((e) => e.tipo === 'decision' && e.autor !== yo.id);
+        const que = pedida ? 'comentario' : observacion ? 'observación' : 'respuesta';
         // El borrador se borra antes de guardar: guardar vuelve a pintar la pantalla
         const texto = campo.value;
         delete borradoresRespuesta[s.id];
         responder(s.id, texto);
         document.getElementById('ultimo-evento')?.focus();
-        avisar(`Listo. ${nombre(s.autor)} verá su ${observacion ? 'observación' : 'respuesta'} en el hilo.`);
+        avisar(`Listo. ${nombre(s.autor)} verá su ${que} en el hilo.`);
       });
     },
   };

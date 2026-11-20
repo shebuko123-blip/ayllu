@@ -1,10 +1,11 @@
 // AYLLU · Inicio: ¿qué necesita mi atención hoy? Cambia según el rol.
-// Fase 3: padre o madre → "Esperan su respuesta" (HU38); abuela → recientes (HU17) y accesos rápidos.
-// Pendiente: "Sin respuesta todavía" de la abuela (fase 5, HU30) y las novedades del padre (fase 7, HU24).
+// Padre o madre → "Esperan su respuesta" (HU38).
+// Abuela o abuelo → "Sin respuesta todavía" (HU30), recientes (HU17) y accesos rápidos.
+// Pendiente: las novedades del padre (fase 7, HU24).
 
-import { leer, usuarioActivo, esCuidador, integrante, pendientesDe, situacionesOrdenadas } from '../store.js';
-import { html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, CATEGORIAS } from '../ui.js';
-import { saludo, fechaHumana } from '../fechas.js';
+import { leer, usuarioActivo, esCuidador, integrante, pendientesDe, situacionesOrdenadas, sinRespuesta } from '../store.js';
+import { html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, CATEGORIAS, listaNombres } from '../ui.js';
+import { saludo, fechaHumana, hace } from '../fechas.js';
 import { tarjetaSituacion } from './situaciones.js';
 
 /** Última novedad de otra persona: "Jorge respondió sobre «Mía tiene fiebre…»". */
@@ -123,6 +124,49 @@ function esperanSuRespuesta(persona) {
     </section>`;
 }
 
+// --- Abuela o abuelo: Sin respuesta todavía (HU30, regla D8) -----------------------------------
+
+function quienLaVio(s) {
+  return s.enviadaA.map((id) => {
+    const p = integrante(id);
+    const vio = s.revisadaPor?.[id];
+    return vio ? `${p?.nombre} la vio ${fechaHumana(vio)}` : `${p?.nombre} todavía no la ha visto`;
+  }).join(' · ');
+}
+
+function sinRespuestaTodavia(persona) {
+  const lista = sinRespuesta(persona.id);
+  if (!lista.length) return '';
+  // Una salida para cada persona que no respondió: llamarla (número ficticio en la demo)
+  const aLlamar = [...new Set(lista.flatMap((s) => s.enviadaA))].map(integrante).filter((p) => p?.telefono);
+  return html`
+    <section class="tarjeta tarjeta--protagonista bloque" aria-labelledby="titulo-sin-respuesta" data-hu="HU30">
+      <div class="bloque__cabecera">
+        <h2 id="titulo-sin-respuesta">Sin respuesta todavía</h2>
+        <span class="etiqueta etiqueta--enviada">${icono('clock')}${lista.length} ${lista.length === 1 ? 'situación' : 'situaciones'}</span>
+      </div>
+      <p class="texto-suave">Las envió y nadie le respondió todavía. Si es urgente, llame.</p>
+      <ul class="lista-pendientes">
+        ${lista.map((s) => {
+          const enviada = s.eventos.find((e) => e.tipo === 'enviada')?.fecha ?? s.creadaEn;
+          return html`
+            <li class="pendiente ${s.importante ? 'pendiente--importante' : ''}">
+              <div class="grupo-etiquetas">
+                ${etiquetaCategoria(s.categoria)}
+                ${s.importante ? etiquetaImportante() : ''}
+              </div>
+              <h3 class="pendiente__titulo"><a href="#/situaciones/${s.id}">${s.titulo}</a></h3>
+              <p class="pendiente__meta">Enviada a ${listaNombres(s.enviadaA.map((id) => integrante(id)?.nombre))} <time datetime="${enviada}">${hace(enviada)}</time> · ${quienLaVio(s)}</p>
+            </li>`;
+        })}
+      </ul>
+      ${aLlamar.length ? html`
+        <div class="grupo-botones">
+          ${aLlamar.map((p) => html`<a class="boton boton--secundario" href="tel:${p.telefono}">${icono('phone')}Llamar a ${p.nombre}</a>`)}
+        </div>` : ''}
+    </section>`;
+}
+
 // --- Abuela o abuelo: recientes y accesos rápidos -----------------------------------------------
 
 function situacionesRecientes() {
@@ -172,7 +216,7 @@ export function vistaInicio() {
         <div class="dos-columnas">
           <div class="bloque bloque--espacioso">
             ${cuidador
-              ? html`${situacionesRecientes()}${accesosRapidos()}`
+              ? html`${sinRespuestaTodavia(persona)}${situacionesRecientes()}${accesosRapidos()}`
               : esperanSuRespuesta(persona)}
           </div>
           ${lateralFamilia()}

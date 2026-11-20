@@ -190,8 +190,8 @@ export function registrarSituacion({ categoria, titulo, descripcion = '', import
 // registrada → enviada → revisada → respondida → cerrada, y cerrada → (abierta otra vez).
 // Cada cambio agrega un evento al hilo: nada se borra, todo queda con autor y fecha.
 
-function agregarEvento(s, tipo, autor, texto = '') {
-  s.eventos.push({ tipo, autor, fecha: new Date().toISOString(), texto });
+function agregarEvento(s, tipo, autor, texto = '', extra = {}) {
+  s.eventos.push({ tipo, autor, fecha: new Date().toISOString(), texto, ...extra });
 }
 
 function cambiarSituacion(id, cambio) {
@@ -260,8 +260,129 @@ function estadoAbierto(s) {
  */
 export function pendientesDe(personaId = usuarioActivoId()) {
   return leer().situaciones
-    .filter((s) => s.enviadaA.includes(personaId) && s.estado !== 'cerrada' && !respondio(s, personaId))
+    .filter((s) => s.enviadaA.includes(personaId) && s.estado !== 'cerrada'
+      && (!respondio(s, personaId) || opinionPendiente(s, personaId)))
     .sort((a, b) => (b.importante - a.importante) || a.creadaEn.localeCompare(b.creadaEn));
+}
+
+// --- Decisiones (HU31, HU28) -------------------------------------------------------
+
+/** La última decisión registrada en la situación (o null). */
+export function ultimaDecision(s) {
+  return [...s.eventos].reverse().find((e) => e.tipo === 'decision') ?? null;
+}
+
+/**
+ * HU28: la última decisión pidió la opinión de esta persona y todavía no respondió después.
+ * Devuelve el evento de la decisión o null.
+ */
+export function opinionPendiente(s, personaId = usuarioActivoId()) {
+  if (s.estado === 'cerrada' || !s.enviadaA.includes(personaId)) return null;
+  const decision = ultimaDecision(s);
+  if (!decision?.pideOpinion || decision.autor === personaId) return null;
+  const respondioDespues = s.eventos.some((e) => e.tipo === 'respuesta' && e.autor === personaId && e.fecha > decision.fecha);
+  return respondioDespues ? null : decision;
+}
+
+/** HU31: quien cuida deja escrito qué decidió; puede pedir la opinión de quienes la recibieron. */
+export function registrarDecision(id, texto, { pideOpinion = false } = {}, personaId = usuarioActivoId()) {
+  return cambiarSituacion(id, (s) => {
+    agregarEvento(s, 'decision', personaId, texto.trim(), pideOpinion ? { pideOpinion: true } : {});
+  });
+}
+
+export function puedeDecidir(persona = usuarioActivo()) {
+  return esCuidador(persona);
+}
+
+// --- Sin respuesta todavía (HU30, regla D8) ---------------------------------------------
+
+const HORAS_SIN_RESPUESTA = 24;
+const HORAS_SIN_RESPUESTA_IMPORTANTE = 4;
+
+/**
+ * Lo que una persona envió y nadie respondió a tiempo: 24 horas, o 4 si es importante.
+ * Primero lo que lleva más tiempo esperando.
+ */
+export function sinRespuesta(personaId = usuarioActivoId(), ahora = new Date()) {
+  return leer().situaciones
+    .filter((s) => {
+      if (s.autor !== personaId || s.estado === 'cerrada' || !s.enviadaA.length) return false;
+      if (s.eventos.some((e) => e.tipo === 'respuesta' || e.tipo === 'decision')) return false;
+      const enviada = s.eventos.find((e) => e.tipo === 'enviada')?.fecha ?? s.creadaEn;
+      const horas = (ahora - new Date(enviada)) / 3600000;
+      return horas >= (s.importante ? HORAS_SIN_RESPUESTA_IMPORTANTE : HORAS_SIN_RESPUESTA);
+    })
+    .sort((a, b) => a.creadaEn.localeCompare(b.creadaEn));
+}
+
+// --- Acuerdos (HU27) ---------------------------------------------------------------------
+
+export function puedeCambiarAcuerdos(persona = usuarioActivo()) {
+  return Boolean(persona) && persona.estado === 'activo' && persona.rol !== 'apoyo';
+}
+
+export function acuerdo(id) {
+  return leer().acuerdos.find((a) => a.id === id) ?? null;
+}
+
+/** Nombre del tipo según quien cuida: "Puede resolver sola" o "Puede resolver solo". */
+export function nombreTipo(tipo) {
+  if (tipo === 'consultar') return 'Consultar antes';
+  return leer().integrantes.some((i) => i.rol === 'abuelo') && !leer().integrantes.some((i) => i.rol === 'abuela')
+    ? 'Puede resolver solo' : 'Puede resolver sola';
+}
+
+/**
+ * Crea o cambia un acuerdo. Cada cambio queda en el historial con autor y fecha (HU27 CA03).
+ * Devuelve { id, guardado }.
+ */
+export function guardarAcuerdo({ id, tema, tipo }, personaId = usuarioActivoId()) {
+  const fecha = new Date().toISOString();
+  const limpio = tema.trim().replace(/\s+/g, ' ');
+  let nuevoId = id;
+  const guardado = actualizar((datos) => {
+    const existente = id && datos.acuerdos.find((a) => a.id === id);
+    if (!existente) {
+      nuevoId = `a-${Date.now().toString(36)}`;
+      datos.acuerdos.push({
+        id: nuevoId, tema: limpio, tipo, autor: personaId, fecha,
+        historial: [{ autor: personaId, fecha, texto: `Lo creó en «${nombreTipo(tipo)}».` }],
+      });
+      return;
+    }
+    const cambios = [];
+    if (existente.tema !== limpio) cambios.push(`Le cambió el nombre (antes: «${existente.tema}»).`);
+    if (existente.tipo !== tipo) cambios.push(`Lo pasó a «${nombreTipo(tipo)}».`);
+    if (!cambios.length) return;
+    Object.assign(existente, { tema: limpio, tipo, autor: personaId, fecha });
+    existente.historial.unshift({ autor: personaId, fecha, texto: cambios.join(' ') });
+  });
+  return { id: nuevoId, guardado };
+}
+
+/** Pasa un acuerdo a la otra columna (la alternativa a arrastrar, WCAG 2.5.7). */
+export function moverAcuerdo(id, personaId = usuarioActivoId()) {
+  const a = acuerdo(id);
+  if (!a) return { guardado: false };
+  return guardarAcuerdo({ id, tema: a.tema, tipo: a.tipo === 'consultar' ? 'puede-resolver' : 'consultar' }, personaId);
+}
+
+// "Fiebre leve" aplica a «Mía tiene fiebre desde la tarde»: todas las palabras con peso del tema
+// (5 letras o más, comparadas por su raíz) deben aparecer en el título o la descripción.
+const raiz = (palabra) => palabra.slice(0, 5);
+function palabrasConPeso(texto) {
+  return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .split(/[^a-z0-9]+/).filter((p) => p.length >= 5).map(raiz);
+}
+
+/** El acuerdo que aplica a una situación (o null). */
+export function acuerdoQueAplica(s) {
+  const texto = new Set(palabrasConPeso(`${s.titulo} ${s.descripcion ?? ''}`));
+  return leer().acuerdos.find((a) => {
+    const claves = palabrasConPeso(a.tema);
+    return claves.length && claves.every((c) => texto.has(c));
+  }) ?? null;
 }
 
 // --- Avisos (G-03): lo que hicieron los demás --------------------------------------
@@ -490,7 +611,8 @@ function crearDatosEjemplo() {
     },
     integrantes: [
       { id: 'rosa', nombre: 'Rosa', rol: 'abuela', color: 'primary', estado: 'activo' },
-      { id: 'jorge', nombre: 'Jorge', rol: 'padre', color: 'info', estado: 'activo' },
+      // Número ficticio, solo para el enlace "Llamar a Jorge" (HU30)
+      { id: 'jorge', nombre: 'Jorge', rol: 'padre', color: 'info', estado: 'activo', telefono: '+51900000000' },
       { id: 'ana', nombre: 'Ana', rol: 'apoyo', color: 'cat-permiso', estado: 'activo' },
     ],
     usuarioActual: 'rosa',
@@ -619,12 +741,12 @@ function crearDatosEjemplo() {
     acuerdos: [
       {
         id: 'a-fiebre',
+        // Empieza en "Consultar antes": el flujo 4 es que Jorge lo pase a "Puede resolver sola"
         tema: 'Fiebre leve',
-        tipo: 'puede-resolver',
-        autor: 'jorge',
-        fecha: diaHora(20, 21, 0),
+        tipo: 'consultar',
+        autor: 'rosa',
+        fecha: diaHora(30, 10, 0),
         historial: [
-          { autor: 'jorge', fecha: diaHora(20, 21, 0), texto: 'Lo pasó a «Puede resolver sola».' },
           { autor: 'rosa', fecha: diaHora(30, 10, 0), texto: 'Lo creó en «Consultar antes».' },
         ],
       },

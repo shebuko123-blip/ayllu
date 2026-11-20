@@ -14,7 +14,7 @@ import { fechaHumana, hora } from './fechas.js';
 import { puedeLeer, leerEnVozAlta, detenerLectura } from './voz.js';
 import { vistaInicio } from './vistas/inicio.js';
 import { vistaSituaciones, vistaRegistrar, vistaDetalle } from './vistas/situaciones.js';
-import { vistaAcuerdos } from './vistas/acuerdos.js';
+import { vistaAcuerdos, vistaEditarAcuerdo } from './vistas/acuerdos.js';
 import { vistaFamilia, vistaMenor, vistaInvitar, vistaCuenta, restaurarConConfirmacion } from './vistas/familia.js';
 import { vistaBienvenida, vistaConfigurar, vistaInvitacion } from './vistas/onboarding.js';
 
@@ -28,6 +28,7 @@ definirRuta('/situaciones', vistaSituaciones);
 definirRuta('/situaciones/nueva', vistaRegistrar);
 definirRuta('/situaciones/:id', vistaDetalle);
 definirRuta('/acuerdos', vistaAcuerdos);
+definirRuta('/acuerdos/editar', vistaEditarAcuerdo);
 definirRuta('/familia', vistaFamilia);
 definirRuta('/familia/menor', vistaMenor);
 definirRuta('/familia/invitar', vistaInvitar);

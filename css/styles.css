@@ -1505,6 +1505,50 @@ body[data-flujo="antes"] #boton-avisos,
 body[data-flujo="antes"] #boton-persona,
 body[data-flujo="antes"] .boton.registrar-barra { display: none; }
 
+/* --- Acuerdos (AC-01, AC-02) --- */
+.acuerdos { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
+@media (min-width: 64em) {
+  .acuerdos { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.columna-acuerdos, .lista-acuerdos, .acuerdo { grid-template-columns: minmax(0, 1fr); }
+.columna-acuerdos { display: grid; gap: var(--space-4); }
+.columna-acuerdos__cabecera {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--secondary-tint);
+  color: var(--secondary-deep);
+}
+.columna-acuerdos--consultar .columna-acuerdos__cabecera { background: var(--highlight-tint); color: var(--warning-ink); }
+.columna-acuerdos__cabecera h2 { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-h3); }
+.columna-acuerdos__cabecera h2 .icono { inline-size: 1.5rem; block-size: 1.5rem; flex: none; }
+.lista-acuerdos { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.acuerdo { display: grid; gap: var(--space-3); }
+.acuerdo__tema { font-family: var(--font-body); font-size: var(--fs-h3); font-weight: 700; }
+.acuerdo__meta { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--fs-small); }
+.acuerdo__meta .avatar { inline-size: 1.75rem; block-size: 1.75rem; }
+.acuerdo__historial summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--touch-min);
+  font-weight: 700;
+  color: var(--info);
+  cursor: pointer;
+}
+.acuerdo__historial summary .icono { inline-size: 1.25rem; block-size: 1.25rem; }
+.acuerdo__historial summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+.acuerdo__historial ol { display: grid; gap: var(--space-3); margin: var(--space-2) 0 0; padding-inline-start: var(--space-6); color: var(--ink-muted); }
+.acuerdo__historial ol strong { color: var(--ink); }
+.acuerdo__acciones { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.acuerdo__acciones .boton { max-inline-size: 100%; white-space: normal; text-align: start; }
+
+/* El acuerdo que aplica, dentro de la situación */
+.aviso--acuerdo { background: var(--secondary-tint); color: var(--secondary-deep); max-inline-size: var(--reading-max); }
+.aviso--acuerdo a { color: inherit; font-weight: 700; }
+html[data-contrast="alto"] .columna-acuerdos__cabecera { outline: 1px solid var(--ink); }
+
 /* Se dibuja una sola vez al abrir la situación (y nunca con movimiento reducido) */
 @media (prefers-reduced-motion: no-preference) {
   .hilo--dibujar .hilo__paso { animation: hilo-aparece var(--dur) var(--ease-out) both; animation-delay: calc(var(--orden) * 90ms); }
