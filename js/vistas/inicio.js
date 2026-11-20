@@ -4,7 +4,7 @@
 // Pendiente: las novedades del padre (fase 7, HU24).
 
 import { leer, usuarioActivo, esCuidador, integrante, pendientesDe, situacionesOrdenadas, sinRespuesta } from '../store.js';
-import { html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, CATEGORIAS, listaNombres } from '../ui.js';
+import { html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, etiquetasRevision, CATEGORIAS, listaNombres } from '../ui.js';
 import { saludo, fechaHumana, hace } from '../fechas.js';
 import { tarjetaSituacion } from './situaciones.js';
 
@@ -126,14 +126,6 @@ function esperanSuRespuesta(persona) {
 
 // --- Abuela o abuelo: Sin respuesta todavía (HU30, regla D8) -----------------------------------
 
-function quienLaVio(s) {
-  return s.enviadaA.map((id) => {
-    const p = integrante(id);
-    const vio = s.revisadaPor?.[id];
-    return vio ? `${p?.nombre} la vio ${fechaHumana(vio)}` : `${p?.nombre} todavía no la ha visto`;
-  }).join(' · ');
-}
-
 function sinRespuestaTodavia(persona) {
   const lista = sinRespuesta(persona.id);
   if (!lista.length) return '';
@@ -156,7 +148,8 @@ function sinRespuestaTodavia(persona) {
                 ${s.importante ? etiquetaImportante() : ''}
               </div>
               <h3 class="pendiente__titulo"><a href="#/situaciones/${s.id}">${s.titulo}</a></h3>
-              <p class="pendiente__meta">Enviada a ${listaNombres(s.enviadaA.map((id) => integrante(id)?.nombre))} <time datetime="${enviada}">${hace(enviada)}</time> · ${quienLaVio(s)}</p>
+              <p class="pendiente__meta">Enviada a ${listaNombres(s.enviadaA.map((id) => integrante(id)?.nombre))} <time datetime="${enviada}">${hace(enviada)}</time></p>
+              <div class="estados">${etiquetasRevision(s, persona.id)}</div>
             </li>`;
         })}
       </ul>

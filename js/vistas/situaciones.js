@@ -4,14 +4,14 @@
 // - SIT-03 · Detalle con el hilo, revisión, respuesta y cierre (fase 3: HU26, HU29, HU33, HU34).
 
 import {
-  leer, integrante, usuarioActivo, usuarioActivoId, situacion, situacionesOrdenadas, esperaRespuesta,
+  leer, integrante, usuarioActivo, usuarioActivoId, situacion, situacionesOrdenadas, estadoGeneral, cambiosDeEstado, ESTADOS_GENERALES,
   destinatariosPosibles, destinatariosPorDefecto, registrarSituacion,
   respondio, debeMarcarRevisada, puedeVer, puedeCerrar,
   ultimaDecision, opinionPendiente, registrarDecision, puedeDecidir, acuerdoQueAplica, nombreTipo, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
 } from '../store.js';
 import { refrescar } from '../router.js';
 import {
-  html, pintar, cabecera, icono, avatar, estadoVacio, etiquetaCategoria, etiquetaImportante, etiquetaEstado,
+  html, pintar, cabecera, icono, avatar, estadoVacio, etiquetaCategoria, etiquetaImportante, etiquetaEstado, etiquetasRevision,
   CATEGORIAS, listaNombres, mostrarError, limpiarError, cajaError, confirmar, avisar, anunciar, indicadorPasos,
 } from '../ui.js';
 import { fechaHumana, iso } from '../fechas.js';
@@ -23,12 +23,28 @@ const nombre = (id) => integrante(id)?.nombre ?? 'Alguien';
 // SIT-01 · Lista e historial (HU17)
 // ==========================================================================================
 
+// HU33 CA03: filtrar por estado general, con sus palabras exactas
 const FILTROS = {
   todas: { nombre: 'Todas', cumple: () => true },
-  importantes: { nombre: 'Importantes', cumple: (s) => s.importante, vacio: 'No hay situaciones marcadas como importantes.' },
-  esperan: { nombre: 'Esperan respuesta', cumple: esperaRespuesta, vacio: 'Ninguna situación espera respuesta. Todo está al día.' },
-  cerradas: { nombre: 'Cerradas', cumple: (s) => s.estado === 'cerrada', vacio: 'Todavía no hay situaciones resueltas.' },
+  nueva: { nombre: ESTADOS_GENERALES.nueva, cumple: (s) => estadoGeneral(s) === 'nueva', vacio: 'No hay situaciones nuevas. A todas ya les respondieron o tienen una decisión.' },
+  'en-seguimiento': { nombre: ESTADOS_GENERALES['en-seguimiento'], cumple: (s) => estadoGeneral(s) === 'en-seguimiento', vacio: 'No hay situaciones en seguimiento. Todo está al día.' },
+  atendida: { nombre: ESTADOS_GENERALES.atendida, cumple: (s) => estadoGeneral(s) === 'atendida', vacio: 'Todavía no hay situaciones atendidas.' },
 };
+
+/** Le toca responder a quien mira (HU38): se la enviaron y falta su respuesta u opinión. */
+function esperaSuRespuesta(s, yoId) {
+  return s.estado !== 'cerrada' && s.enviadaA.includes(yoId) && (!respondio(s, yoId) || Boolean(opinionPendiente(s, yoId)));
+}
+
+/** Estado general + estado de revisión (HU29, HU33). En la tarjeta, la revisión se omite si ya está atendida. */
+function estados(s, { conRevision = true } = {}) {
+  const yoId = usuarioActivoId();
+  return html`
+    <div class="estados" data-hu="HU29 HU33">
+      ${etiquetaEstado(s)}
+      ${conRevision ? etiquetasRevision(s, yoId, { esperaSuRespuesta: esperaSuRespuesta(s, yoId) }) : ''}
+    </div>`;
+}
 
 // El filtro elegido se recuerda mientras la pestaña esté abierta (al volver del detalle sigue igual)
 let filtroActual = 'todas';
@@ -53,7 +69,7 @@ export function tarjetaSituacion(s) {
           ${avatar(autor)}
           <span>${s.autor === usuarioActivoId() ? 'Usted' : autor?.nombre} · <time datetime="${iso(s.creadaEn)}">${fechaHumana(s.creadaEn)}</time></span>
         </p>
-        <div>${etiquetaEstado(s)}</div>
+        ${estados(s, { conRevision: s.estado !== 'cerrada' })}
       </article>
     </li>`;
 }
@@ -525,7 +541,7 @@ function pendientes(s, yoId) {
     if (opinionPendiente(s, id)) lista.push(id === yoId ? 'Su opinión sobre la decisión' : `Opinión de ${nombre(id)} sobre la decisión`);
   }
   if (puedeDecidir(integrante(s.autor)) && !ultimaDecision(s)) lista.push(`Decisión de ${nombre(s.autor)}`);
-  lista.push('Cerrar la situación cuando quede resuelta');
+  lista.push('Cerrarla cuando quede atendida');
   return lista;
 }
 
@@ -536,6 +552,8 @@ function hilo(s, yoId) {
   const dibujar = !hilosDibujados.has(s.id);
   hilosDibujados.add(s.id);
   const eventos = [...s.eventos].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // HU33 CA02: el evento que cambió el estado general lo dice, con su fecha y autor
+  const cambios = new Map(cambiosDeEstado(s).map((c) => [c.evento, c.estado]));
 
   return html`
     <ol class="hilo ${dibujar ? 'hilo--dibujar' : ''}" aria-label="Lo que pasó con esta situación" data-hu="HU29 HU33">
@@ -544,6 +562,7 @@ function hilo(s, yoId) {
           ${i === eventos.length - 1 ? html`id="ultimo-evento" tabindex="-1"` : ''}>
           <span class="hilo__nodo" aria-hidden="true"></span>
           <p class="hilo__que"><strong>${textoEvento(e, s)}</strong> · <time datetime="${iso(e.fecha)}">${fechaHumana(e.fecha)}</time></p>
+          ${cambios.has(e) ? html`<p class="hilo__estado" data-hu="HU33">Estado: <strong>${ESTADOS_GENERALES[cambios.get(e)]}</strong></p>` : ''}
           ${e.texto ? html`<blockquote class="hilo__texto">${e.texto}</blockquote>` : ''}
         </li>`)}
       ${pendientes(s, yoId).map((texto, i) => html`
@@ -674,7 +693,7 @@ function acciones(s, yo) {
   if (s.estado === 'cerrada') {
     return html`
       <section class="tarjeta tarjeta--apoyo cierre" aria-labelledby="titulo-cierre" data-hu="HU34">
-        <h2 id="titulo-cierre" class="titulo-chico" tabindex="-1">${icono('circle-check')} Esta situación quedó resuelta</h2>
+        <h2 id="titulo-cierre" class="titulo-chico" tabindex="-1">${icono('circle-check')} Esta situación está atendida</h2>
         ${puedeCerrar(yo) ? html`
           <p>Si vuelve a pasar algo, puede abrirla otra vez. Todo lo anterior se mantiene en el hilo.</p>
           <div class="grupo-botones">
@@ -696,7 +715,7 @@ function acciones(s, yo) {
     // Familiar de apoyo: responde si se la enviaron; cerrar le toca a quien cuida o a los padres
     return html`
       ${soyDestino ? formularioRespuesta(s, yo, { primaria: debeResponder }) : ''}
-      <p class="aviso aviso--info">${icono('info-circle')}<span>Quien cuida o los padres la cerrarán cuando quede resuelta.</span></p>`;
+      <p class="aviso aviso--info">${icono('info-circle')}<span>Quien cuida o los padres la cerrarán cuando quede atendida.</span></p>`;
   }
 
   return html`
@@ -706,7 +725,7 @@ function acciones(s, yo) {
       <button type="button" class="boton ${cerrarEsPrincipal ? 'boton--primario' : 'boton--secundario'}" data-accion="cerrar">
         ${icono('circle-check')}Cerrar situación
       </button>
-      ${!cerrarEsPrincipal && !soyDestino ? html`<p class="texto-suave">Ciérrela cuando ya esté resuelta, aunque no le hayan respondido.</p>` : ''}
+      ${!cerrarEsPrincipal && !soyDestino ? html`<p class="texto-suave">Ciérrela cuando ya esté atendida, aunque no le hayan respondido.</p>` : ''}
     </section>`;
 }
 
@@ -717,14 +736,14 @@ async function alAccionar(evento, s) {
   if (boton.dataset.accion === 'cerrar') {
     const si = await confirmar({
       titulo: '¿Cerrar esta situación?',
-      texto: 'La familia verá que ya quedó resuelta. Si hace falta, podrá volver a abrirla.',
+      texto: 'La familia verá que ya quedó atendida. Si hace falta, podrá volver a abrirla.',
       accion: 'Sí, cerrar',
       iconoAccion: 'circle-check',
     });
     if (!si) return;
     cerrarSituacion(s.id);
     document.getElementById('titulo-cierre')?.focus();
-    avisar('Listo. La familia verá que quedó resuelta.');
+    avisar('Listo. La situación está atendida y la familia ya lo ve.');
   }
 
   if (boton.dataset.accion === 'de-acuerdo') {
@@ -827,7 +846,7 @@ export function vistaDetalle({ params }) {
             ${avatar(autor)}
             <span>Registrada por ${s.autor === yo.id ? 'usted' : autor?.nombre} · <time datetime="${iso(s.creadaEn)}">${fechaHumana(s.creadaEn)}</time></span>
           </p>
-          <div>${etiquetaEstado(s)}</div>
+          ${estados(s)}
         </header>
 
         ${s.descripcion ? html`

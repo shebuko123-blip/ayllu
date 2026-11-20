@@ -5,8 +5,8 @@
 // - avisar(): mensaje breve (toast) después de cada acción.
 // - anunciar(): texto para lectores de pantalla.
 
-import { integrante, usuarioActivoId } from './store.js';
-import { fechaHumana } from './fechas.js';
+import { integrante, usuarioActivoId, estadoGeneral, revisiones, ESTADOS_GENERALES } from './store.js';
+import { fechaHumana, hora } from './fechas.js';
 
 // --- Plantillas seguras ---------------------------------------------------------
 
@@ -86,33 +86,37 @@ export function etiquetaImportante() {
   return html`<span class="etiqueta etiqueta--importante" data-hu="HU15">${icono('star')}Importante</span>`;
 }
 
-const ICONO_ESTADO = { registrada: 'pencil', enviada: 'clock', revisada: 'eye', respondida: 'message', cerrada: 'check' };
+// --- Estados de una situación (HU29, HU33) ------------
+
+const ICONO_GENERAL = { nueva: 'pencil', 'en-seguimiento': 'clock', atendida: 'circle-check' };
+
+/** Estado general con sus palabras exactas: "Nueva", "En seguimiento" o "Atendida" (HU33 CA01, CA05). */
+export function etiquetaEstado(situacion) {
+  const estado = estadoGeneral(situacion);
+  return html`<span class="etiqueta etiqueta--${estado}" data-hu="HU33">${icono(ICONO_GENERAL[estado])}${ESTADOS_GENERALES[estado]}</span>`;
+}
+
+/** "martes, 9:40 p. m." y, si pasó más de una semana, "12 de noviembre, 9:40 p. m.": siempre con hora (HU29 CA02). */
+function fechaConHora(fecha) {
+  const texto = fechaHumana(fecha);
+  return texto.includes(':') ? texto : `${texto}, ${hora(fecha)}`;
+}
 
 /**
- * Estado de una situación en palabras, desde el punto de vista de quien mira (HU29, HU33).
- * "Jorge todavía no la ha visto", "Jorge la vio · ayer, 9:40 p. m.", "Jorge respondió", "Resuelta".
+ * Estado de revisión de cada persona a quien se envió (HU29 CA01–CA03, escenario 3), con la frase cálida al lado:
+ * "Pendiente de revisión · Jorge todavía no la ha visto", "Revisada · Jorge la vio martes, 9:40 p. m.".
+ * Quien la recibió no ve su propia revisión: ve "Espera su respuesta" si le toca responder.
  */
-export function textoEstado(situacion, verPor = usuarioActivoId()) {
-  const destino = integrante(situacion.enviadaA?.[0]);
-  const autor = integrante(situacion.autor);
-  const soyDestino = destino?.id === verPor;
-  switch (situacion.estado) {
-    case 'registrada':
-      return situacion.autor === verPor ? 'Registrada por usted' : `Registrada por ${autor?.nombre ?? 'la familia'}`;
-    case 'enviada':
-      return soyDestino ? 'Espera su respuesta' : `${destino?.nombre ?? 'Su familia'} todavía no la ha visto`;
-    case 'revisada': {
-      if (soyDestino) return 'Espera su respuesta';
-      const vista = situacion.revisadaPor?.[destino?.id];
-      return `${destino?.nombre ?? 'Su familia'} la vio${vista ? ` · ${fechaHumana(vista)}` : ''}`;
-    }
-    case 'respondida':
-      return soyDestino ? 'Usted respondió' : `${destino?.nombre ?? 'Su familia'} respondió`;
-    case 'cerrada':
-      return 'Resuelta';
-    default:
-      return '';
-  }
+export function etiquetasRevision(situacion, verPor = usuarioActivoId(), { esperaSuRespuesta = false } = {}) {
+  const otras = revisiones(situacion).filter((r) => r.id !== verPor);
+  return html`
+    ${esperaSuRespuesta ? html`<span class="etiqueta etiqueta--espera" data-hu="HU38">${icono('message')}Espera su respuesta</span>` : ''}
+    ${otras.map((r) => {
+      const quien = integrante(r.id)?.nombre ?? 'Su familia';
+      return r.revisada
+        ? html`<span class="etiqueta etiqueta--revisada" data-hu="HU29">${icono('eye')}Revisada<span class="etiqueta__frase"> · ${quien} la vio <time datetime="${r.fecha}">${fechaConHora(r.fecha)}</time></span></span>`
+        : html`<span class="etiqueta etiqueta--pendiente-revision" data-hu="HU29">${icono('clock')}Pendiente de revisión<span class="etiqueta__frase"> · ${quien} todavía no la ha visto</span></span>`;
+    })}`;
 }
 
 /**
@@ -140,11 +144,6 @@ export const ICONO_AVISO = {
   enviada: 'send', revisada: 'eye', respuesta: 'message', decision: 'check',
   cerrada: 'circle-check', reabierta: 'refresh', corregida: 'pencil',
 };
-
-export function etiquetaEstado(situacion, verPor) {
-  const estado = situacion.estado;
-  return html`<span class="etiqueta etiqueta--${estado}" data-hu="HU29 HU33">${icono(ICONO_ESTADO[estado] ?? 'info-circle')}${textoEstado(situacion, verPor)}</span>`;
-}
 
 // --- Estado vacío -----------------------------------------------------------------
 

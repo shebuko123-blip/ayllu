@@ -619,11 +619,17 @@ main:focus { outline: none; }
 .etiqueta--permiso { background: var(--cat-permiso-tint); color: var(--cat-permiso-ink); }
 .etiqueta--otro { background: var(--cat-otro-tint); color: var(--cat-otro-ink); }
 .etiqueta--importante { background: var(--highlight); color: var(--on-highlight); }
-.etiqueta--registrada { background: var(--surface-alt); color: var(--ink); }
+/* Estado general (HU33) y estado de revisión (HU29) */
+.etiqueta--nueva { background: var(--surface-alt); color: var(--ink); }
+.etiqueta--en-seguimiento,
+.etiqueta--pendiente-revision,
 .etiqueta--enviada { background: var(--highlight-tint); color: var(--warning-ink); }
+.etiqueta--atendida { background: var(--success); color: var(--on-success); }
 .etiqueta--revisada { background: var(--info-tint); color: var(--info-ink); }
+.etiqueta--espera,
 .etiqueta--respondida { background: var(--success-tint); color: var(--secondary-deep); }
-.etiqueta--cerrada { background: var(--success); color: var(--on-success); }
+.etiqueta__frase { font-weight: 400; }
+.estados { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .etiqueta--demo { background: var(--highlight-tint); color: var(--warning-ink); }
 html[data-contrast="alto"] .etiqueta { outline: 1px solid var(--ink); outline-offset: -1px; }
 
@@ -1333,6 +1339,7 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .hilo__paso--pendiente .hilo__nodo { border: 2px dashed var(--border-strong); background: var(--canvas); box-shadow: none; }
 .hilo__paso--pendiente .hilo__que { color: var(--ink-muted); }
 .hilo__que time { color: var(--ink-muted); }
+.hilo__estado { margin-block-start: var(--space-1); font-size: var(--fs-small); }
 .hilo__texto {
   margin: 0;
   padding: var(--space-3) var(--space-4);

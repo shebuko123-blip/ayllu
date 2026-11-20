@@ -133,9 +133,47 @@ export function situacionesOrdenadas() {
     .sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
 }
 
-/** Enviada y todavía sin respuesta ni cierre. */
-export function esperaRespuesta(s) {
-  return s.estado === 'enviada' || s.estado === 'revisada';
+// --- Los dos estados de una situación ----------------
+// Estado general (HU33): "Nueva" (registrada y enviada; nadie respondió ni decidió todavía)
+// → "En seguimiento" (alguien respondió o se registró una decisión)
+// → "Atendida" (se cerró con su resultado, HU34). Volver a abrirla la deja "En seguimiento".
+// Se deriva del hilo: así cada cambio queda con la fecha y el autor de su evento (HU33 CA02).
+
+export const ESTADOS_GENERALES = {
+  nueva: 'Nueva',
+  'en-seguimiento': 'En seguimiento',
+  atendida: 'Atendida',
+};
+
+const PASA_A = {
+  respuesta: 'en-seguimiento', decision: 'en-seguimiento',
+  reabierta: 'en-seguimiento', cerrada: 'atendida',
+};
+
+/** Los eventos del hilo que cambiaron el estado general: [{ evento, estado }], en orden. */
+export function cambiosDeEstado(s) {
+  let actual = 'nueva';
+  const cambios = [];
+  for (const e of [...s.eventos].sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    const siguiente = e.tipo === 'registrada' ? 'nueva' : PASA_A[e.tipo];
+    if (siguiente && siguiente !== actual) {
+      cambios.push({ evento: e, estado: siguiente });
+      actual = siguiente;
+    }
+  }
+  return cambios;
+}
+
+export function estadoGeneral(s) {
+  return cambiosDeEstado(s).at(-1)?.estado ?? 'nueva';
+}
+
+/**
+ * Estado de revisión (HU29, HU25 CA03), uno por cada persona a quien se envió:
+ * [{ id, revisada: boolean, fecha }]. "Pendiente de revisión" hasta que la abre.
+ */
+export function revisiones(s) {
+  return s.enviadaA.map((id) => ({ id, revisada: Boolean(s.revisadaPor?.[id]), fecha: s.revisadaPor?.[id] ?? null }));
 }
 
 /**
@@ -181,6 +219,7 @@ export function registrarSituacion({ categoria, titulo, descripcion = '', import
       revisadaPor: {},
       eventos,
       estado: enviadaA.length ? 'enviada' : 'registrada',
+      estadoGeneral: 'nueva',
     });
   });
   return { id, guardado };
@@ -197,7 +236,9 @@ function agregarEvento(s, tipo, autor, texto = '', extra = {}) {
 function cambiarSituacion(id, cambio) {
   return actualizar((datos) => {
     const s = datos.situaciones.find((x) => x.id === id);
-    if (s) cambio(s, datos);
+    if (!s) return;
+    cambio(s, datos);
+    s.estadoGeneral = estadoGeneral(s);
   });
 }
 
