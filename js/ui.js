@@ -141,13 +141,14 @@ export function textoAviso({ evento, situacion }, verPor = usuarioActivoId()) {
     case 'cerrada': return `${quien} cerró ${titulo}`;
     case 'reabierta': return `${quien} volvió a abrir ${titulo}`;
     case 'corregida': return `${quien} corrigió ${titulo}`;
+    case 'importante': return evento.marca ? `${quien} marcó como importante ${titulo}` : `${quien} quitó la marca de importante a ${titulo}`;
     default: return `${quien} actualizó ${titulo}`;
   }
 }
 
 export const ICONO_AVISO = {
   enviada: 'send', revisada: 'eye', respuesta: 'message', decision: 'check',
-  cerrada: 'circle-check', reabierta: 'refresh', corregida: 'pencil',
+  cerrada: 'circle-check', reabierta: 'refresh', corregida: 'pencil', importante: 'star',
 };
 
 // --- Estado vacío -----------------------------------------------------------------

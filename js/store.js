@@ -125,12 +125,20 @@ export function puedeCerrar(persona = usuarioActivo()) {
   return Boolean(persona) && persona.rol !== 'apoyo';
 }
 
-/** Las que puede ver quien usa la pantalla, de la más reciente a la más antigua. */
+/** HU15 CA05: importante y todavía abierta (una ya atendida no necesita ir arriba). */
+export function esImportanteAbierta(s) {
+  return Boolean(s.importante) && s.estado !== 'cerrada';
+}
+
+/**
+ * Las que puede ver quien usa la pantalla: primero las importantes abiertas (HU15 CA05) y,
+ * dentro de cada grupo, de la más reciente a la más antigua (HU17 CA01).
+ */
 export function situacionesOrdenadas() {
   const persona = usuarioActivo();
   return leer().situaciones
     .filter((s) => puedeVer(s, persona))
-    .sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
+    .sort((a, b) => (esImportanteAbierta(b) - esImportanteAbierta(a)) || b.creadaEn.localeCompare(a.creadaEn));
 }
 
 // --- Los dos estados de una situación ----------------
@@ -288,6 +296,34 @@ export function responder(id, texto, personaId = usuarioActivoId()) {
     }
     agregarEvento(s, 'respuesta', personaId, texto.trim());
     if (s.estado !== 'cerrada') s.estado = 'respondida';
+  });
+}
+
+/** HU15 CA04: marcar o quitar "Importante" mientras siga abierta. Queda en el hilo y avisa a la familia (CA03). */
+export function puedeCambiarImportante(s, persona = usuarioActivo()) {
+  return Boolean(s && persona) && s.estado !== 'cerrada' && (s.autor === persona.id || esCuidador(persona));
+}
+
+export function cambiarImportante(id, importante, personaId = usuarioActivoId()) {
+  return cambiarSituacion(id, (s) => {
+    if (!puedeCambiarImportante(s, integrante(personaId)) || s.importante === importante) return;
+    s.importante = importante;
+    agregarEvento(s, 'importante', personaId, '', { marca: importante });
+  });
+}
+
+/**
+ * HU25 CA01 y HU30 escenario 2: enviar una situación ya registrada, sin volver a escribir nada (CA02).
+ * A quien todavía no la tenía se le suma; a quien ya la tenía se le vuelve a enviar como recordatorio.
+ */
+export function enviarSituacion(id, ids, personaId = usuarioActivoId()) {
+  return cambiarSituacion(id, (s, datos) => {
+    if (s.estado === 'cerrada' || !ids.length) return;
+    const nuevos = ids.filter((x) => !s.enviadaA.includes(x));
+    s.enviadaA = [...s.enviadaA, ...nuevos];
+    s.incluirApoyo = s.enviadaA.filter((x) => datos.integrantes.find((i) => i.id === x)?.rol === 'apoyo');
+    agregarEvento(s, 'enviada', personaId, nuevos.length ? '' : 'Se la volvió a enviar como recordatorio.', { a: [...ids] });
+    if (s.estado === 'registrada') s.estado = 'enviada';
   });
 }
 
@@ -459,7 +495,7 @@ export function acuerdoQueAplica(s) {
 
 // --- Avisos (G-03): lo que hicieron los demás --------------------------------------
 
-const TIPOS_AVISO = new Set(['enviada', 'revisada', 'respuesta', 'decision', 'cerrada', 'reabierta', 'corregida']);
+const TIPOS_AVISO = new Set(['enviada', 'revisada', 'respuesta', 'decision', 'cerrada', 'reabierta', 'corregida', 'importante']);
 
 /** Eventos de otras personas que le importan a quien mira, del más reciente al más antiguo. */
 export function avisosPara(personaId = usuarioActivoId(), datos = leer()) {

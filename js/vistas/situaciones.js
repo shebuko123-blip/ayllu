@@ -7,7 +7,8 @@ import {
   leer, integrante, usuarioActivo, usuarioActivoId, situacion, situacionesOrdenadas, estadoGeneral, cambiosDeEstado, ESTADOS_GENERALES,
   destinatariosPosibles, destinatariosPorDefecto, registrarSituacion, diaLocal,
   respondio, debeMarcarRevisada, puedeVer, puedeCerrar,
-  pendienteDeRespuesta, ultimaDecision, opinionPendiente, registrarDecision, puedeDecidir, acuerdoQueAplica, nombreTipo, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
+  pendienteDeRespuesta, esImportanteAbierta, puedeCambiarImportante, cambiarImportante, enviarSituacion, sinRespuesta,
+  ultimaDecision, opinionPendiente, registrarDecision, puedeDecidir, acuerdoQueAplica, nombreTipo, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
 } from '../store.js';
 import { refrescar } from '../router.js';
 import {
@@ -49,7 +50,9 @@ function estados(s, { conRevision = true } = {}) {
 // El filtro elegido se recuerda mientras la pestaña esté abierta (al volver del detalle sigue igual)
 let filtroActual = 'todas';
 
-const SIETE_DIAS = 7 * 24 * 60 * 60 * 1000;
+// HU17 CA04: el historial se muestra de 10 en 10; "Ver 10 más" trae las siguientes
+const POR_GRUPO = 10;
+let mostradas = POR_GRUPO;
 
 /** Tarjeta de situación: toda la tarjeta lleva al detalle, pero el enlace es solo el título. */
 export function tarjetaSituacion(s) {
@@ -103,17 +106,25 @@ function resultados(filtro) {
       </div>`;
   }
 
-  const limite = Date.now() - SIETE_DIAS;
+  // La lista ya viene con las importantes abiertas primero (HU15 CA05); se muestra por partes (HU17 CA04)
+  const visibles = lista.slice(0, mostradas);
+  const importantes = visibles.filter(esImportanteAbierta);
   const grupos = [
-    { titulo: 'Esta semana', items: lista.filter((s) => new Date(s.creadaEn) >= limite) },
-    { titulo: 'Antes', items: lista.filter((s) => new Date(s.creadaEn) < limite) },
+    { titulo: 'Importantes', items: importantes, hu: 'HU15' },
+    { titulo: importantes.length ? 'Las demás' : 'De la más reciente a la más antigua', items: visibles.filter((s) => !esImportanteAbierta(s)), hu: 'HU17' },
   ].filter((g) => g.items.length);
+  const faltan = lista.length - visibles.length;
 
-  return html`${grupos.map((g, i) => html`
-    <section class="grupo-situaciones" aria-labelledby="grupo-${i}">
-      <h2 id="grupo-${i}" class="grupo-situaciones__titulo">${g.titulo}</h2>
-      <ul class="lista-situaciones">${g.items.map(tarjetaSituacion)}</ul>
-    </section>`)}`;
+  return html`
+    ${grupos.map((g, i) => html`
+      <section class="grupo-situaciones" aria-labelledby="grupo-${i}" data-hu="${g.hu}">
+        <h2 id="grupo-${i}" class="grupo-situaciones__titulo">${g.titulo}</h2>
+        <ul class="lista-situaciones">${g.items.map(tarjetaSituacion)}</ul>
+      </section>`)}
+    <div class="ver-mas" data-hu="HU17">
+      <p class="texto-suave">Se ${visibles.length === 1 ? 'muestra' : 'muestran'} ${visibles.length} de ${lista.length}.</p>
+      ${faltan ? html`<button type="button" class="boton boton--secundario" data-accion="ver-mas">${icono('plus')}Ver ${Math.min(POR_GRUPO, faltan)} más</button>` : ''}
+    </div>`;
 }
 
 function textoResultado(filtro) {
@@ -147,8 +158,18 @@ export function vistaSituaciones() {
       </div>`,
     alMontar(contenedor) {
       contenedor.querySelector('.pantalla').addEventListener('click', (evento) => {
+        if (evento.target.closest('[data-accion="ver-mas"]')) {
+          const antes = mostradas;
+          mostradas += POR_GRUPO;
+          pintar(contenedor.querySelector('#resultados'), resultados(filtroActual));
+          // El foco pasa a la primera de las nuevas, para seguir leyendo desde ahí
+          contenedor.querySelectorAll('.tarjeta-situacion__titulo a')[antes]?.focus();
+          anunciar(`Se agregaron más situaciones. ${textoResultado(filtroActual)}`);
+          return;
+        }
         const boton = evento.target.closest('[data-filtro]');
         if (!boton) return;
+        mostradas = POR_GRUPO;
         filtroActual = boton.dataset.filtro;
         for (const b of contenedor.querySelectorAll('.filtro')) {
           b.setAttribute('aria-pressed', String(b.dataset.filtro === filtroActual));
@@ -644,12 +665,13 @@ function textoEvento(e, s) {
   const quien = nombre(e.autor);
   switch (e.tipo) {
     case 'registrada': return `Registrada por ${quien}`;
-    case 'enviada': return `Enviada a ${listaNombres(s.enviadaA.map(nombre))}`;
+    case 'enviada': return `${quien} la envió a ${listaNombres((e.a ?? s.enviadaA).map(nombre))}`;
     case 'revisada': return `${quien} la vio`;
     case 'respuesta': return `${quien} respondió`;
     case 'decision': return `${quien} registró una decisión${e.pideOpinion ? ' y pidió opinión' : ''}`;
     case 'cerrada': return `${quien} la cerró`;
     case 'corregida': return `${quien} la corrigió`;
+    case 'importante': return e.marca ? `${quien} la marcó como importante` : `${quien} le quitó la marca de importante`;
     case 'reabierta': return `${quien} la volvió a abrir`;
     default: return quien;
   }
@@ -863,9 +885,71 @@ function acciones(s, yo) {
     </section>`;
 }
 
+/**
+ * HU25 CA01, HU30 escenario 2 y HU15 CA04: enviar a quien todavía no la tiene, volver a enviarla
+ * si nadie respondió y marcar o quitar "Importante". Solo quien la registró o quien cuida, y mientras siga abierta.
+ */
+function accionesEnvio(s, yo) {
+  if (s.estado === 'cerrada') return '';
+  const esAutor = s.autor === yo.id;
+  const faltan = esAutor ? destinatariosPosibles(s.autor).filter((p) => !s.enviadaA.includes(p.id)) : [];
+  const sinResponder = esAutor && sinRespuesta(yo.id).some((x) => x.id === s.id);
+  const importante = puedeCambiarImportante(s, yo);
+  if (!faltan.length && !sinResponder && !importante) return '';
+  return html`
+    <section class="acciones-detalle" aria-label="Enviar y marcar" data-hu="HU25 HU30 HU15">
+      ${sinResponder ? html`
+        <button type="button" class="boton boton--secundario" data-accion="reenviar">
+          ${icono('send')}Volver a enviar a ${listaNombres(s.enviadaA.map(nombre))}
+        </button>` : ''}
+      ${faltan.map((p) => html`
+        <button type="button" class="boton boton--secundario" data-accion="enviar-a" data-persona="${p.id}">
+          ${icono('send')}Enviar a ${p.nombre}
+        </button>`)}
+      ${importante ? html`
+        <button type="button" class="boton boton--fantasma" data-accion="importante">
+          ${icono('star')}${s.importante ? 'Quitar importante' : 'Marcar como importante'}
+        </button>` : ''}
+    </section>`;
+}
+
 async function alAccionar(evento, s) {
   const boton = evento.target.closest('[data-accion]');
   if (!boton) return;
+
+  if (boton.dataset.accion === 'enviar-a' || boton.dataset.accion === 'reenviar') {
+    const ids = boton.dataset.persona ? [boton.dataset.persona] : s.enviadaA;
+    const nombres = listaNombres(ids.map(nombre));
+    const reenvio = !boton.dataset.persona;
+    const si = await confirmar({
+      titulo: reenvio ? `¿Volver a enviarla a ${nombres}?` : `¿Enviar esta situación a ${nombres}?`,
+      texto: reenvio
+        ? `${nombres} la verá otra vez en sus avisos. No tiene que escribir nada de nuevo.`
+        : `${nombres} verá todo lo que ya está registrado: qué pasó, el motivo y el hilo. No tiene que escribir nada de nuevo.`,
+      accion: reenvio ? 'Sí, volver a enviar' : `Sí, enviar a ${nombres}`,
+      iconoAccion: 'send',
+    });
+    if (!si) return;
+    enviarSituacion(s.id, ids);
+    document.getElementById('ultimo-evento')?.focus();
+    avisar(`Listo. ${nombres} recibirá la situación y usted verá cuando la revise.`);
+  }
+
+  if (boton.dataset.accion === 'importante') {
+    const marcar = !s.importante;
+    const si = await confirmar({
+      titulo: marcar ? '¿Marcarla como importante?' : '¿Quitarle la marca de importante?',
+      texto: marcar
+        ? 'Se verá con una estrella y primero en la lista. La familia recibirá un aviso.'
+        : 'Ya no irá primero en la lista. La familia verá el cambio en el hilo.',
+      accion: marcar ? 'Sí, marcar' : 'Sí, quitar la marca',
+      iconoAccion: 'star',
+    });
+    if (!si) return;
+    cambiarImportante(s.id, marcar);
+    document.getElementById('titulo-detalle')?.focus();
+    avisar(marcar ? 'Listo. La situación está marcada como importante.' : 'Listo. Se quitó la marca de importante.', { icono: 'star' });
+  }
 
   if (boton.dataset.accion === 'cerrar') {
     // HU34 CA01–CA02 y HU48: el mismo modal pide cómo se resolvió; sin eso no se cierra
@@ -1015,6 +1099,7 @@ export function vistaDetalle({ params }) {
           ${hilo(s, yo.id)}
         </section>
 
+        ${accionesEnvio(s, yo)}
         ${acciones(s, yo)}
       </article>`,
 
