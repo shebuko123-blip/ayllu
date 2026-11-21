@@ -14,11 +14,27 @@ const suscriptores = new Set();
 function cargar() {
   try {
     const guardado = localStorage.getItem(CLAVE);
-    if (guardado) return JSON.parse(guardado);
+    if (guardado) return completar(JSON.parse(guardado));
   } catch { /* datos dañados o sin almacenamiento: se usan los de ejemplo */ }
   const nuevo = crearDatosEjemplo();
   persistir(nuevo);
   return nuevo;
+}
+
+/** Datos guardados por una versión anterior de la demo: se completan los campos que se agregaron después. */
+function completar(datos) {
+  for (const s of datos.situaciones ?? []) {
+    s.motivo ??= '';
+    s.fecha ??= diaLocal(s.creadaEn);
+    s.curso ??= '';
+    s.requiereRespuesta = Boolean(s.requiereRespuesta);
+    s.incluirApoyo ??= [];
+    s.resultado ??= s.estado === 'cerrada' ? (s.eventos.findLast((e) => e.tipo === 'cerrada')?.texto || null) : null;
+    s.original ??= null;
+    s.corregidaEn ??= null;
+    s.estadoGeneral = estadoGeneral(s);
+  }
+  return datos;
 }
 
 function persistir(datos) {
@@ -219,7 +235,7 @@ export function registrarSituacion({
   const ahora = new Date().toISOString();
   const id = `s-${Date.now().toString(36)}`;
   const eventos = [{ tipo: 'registrada', autor, fecha: ahora, texto: '' }];
-  if (enviadaA.length) eventos.push({ tipo: 'enviada', autor, fecha: ahora, texto: '' });
+  if (enviadaA.length) eventos.push({ tipo: 'enviada', autor, fecha: ahora, texto: '', a: [...enviadaA] });
 
   const guardado = actualizar((s) => {
     s.situaciones.push({
@@ -363,7 +379,7 @@ export function pendientesDe(personaId = usuarioActivoId()) {
   return leer().situaciones
     .filter((s) => s.enviadaA.includes(personaId) && s.estado !== 'cerrada'
       && (!respondio(s, personaId) || opinionPendiente(s, personaId)))
-    .sort((a, b) => (b.importante - a.importante) || (b.requiereRespuesta - a.requiereRespuesta)
+    .sort((a, b) => (Boolean(b.importante) - Boolean(a.importante)) || (Boolean(b.requiereRespuesta) - Boolean(a.requiereRespuesta))
       || a.creadaEn.localeCompare(b.creadaEn));
 }
 
@@ -417,7 +433,8 @@ export function sinRespuesta(personaId = usuarioActivoId(), ahora = new Date()) 
     .filter((s) => {
       if (s.autor !== personaId || s.estado === 'cerrada' || !s.enviadaA.length) return false;
       if (s.eventos.some((e) => e.tipo === 'respuesta' || e.tipo === 'decision')) return false;
-      const enviada = s.eventos.find((e) => e.tipo === 'enviada')?.fecha ?? s.creadaEn;
+      // Desde el último envío: volver a enviar reinicia la espera (no se acumulan recordatorios)
+      const enviada = s.eventos.findLast((e) => e.tipo === 'enviada')?.fecha ?? s.creadaEn;
       const horas = (ahora - new Date(enviada)) / 3600000;
       return horas >= (s.importante ? HORAS_SIN_RESPUESTA_IMPORTANTE : HORAS_SIN_RESPUESTA);
     })
@@ -505,6 +522,8 @@ export function avisosPara(personaId = usuarioActivoId(), datos = leer()) {
       .filter((e) => e.autor !== personaId && TIPOS_AVISO.has(e.tipo))
       // "Jorge la vio" solo le interesa a quien la escribió
       .filter((e) => e.tipo !== 'revisada' || s.autor === personaId)
+      // Un envío solo le interesa a quien lo recibió y a quien escribió la situación
+      .filter((e) => e.tipo !== 'enviada' || !e.a || s.autor === personaId || e.a.includes(personaId))
       .map((e) => ({ evento: e, situacion: s })))
     .sort((a, b) => b.evento.fecha.localeCompare(a.evento.fecha));
 }
@@ -711,7 +730,7 @@ function crearDatosEjemplo() {
 
   const evento = (tipo, autor, fecha, texto = '') => ({ tipo, autor, fecha, texto });
 
-  return {
+  return completar({
     familia: {
       id: 'collantes',
       nombre: 'Familia Collantes',
@@ -748,7 +767,7 @@ function crearDatosEjemplo() {
         revisadaPor: { jorge: fiebreRevisada },
         eventos: [
           evento('registrada', 'rosa', fiebreCreada),
-          evento('enviada', 'rosa', despues(fiebreCreada, 1)),
+          { ...evento('enviada', 'rosa', despues(fiebreCreada, 1)), a: ['jorge'] },
           evento('revisada', 'jorge', fiebreRevisada),
           evento('respuesta', 'jorge', fiebreRespuesta, 'Si mañana sigue, llévela a la posta. Yo pago.'),
         ],
@@ -776,7 +795,7 @@ function crearDatosEjemplo() {
         revisadaPor: {},
         eventos: [
           evento('registrada', 'rosa', permisoCreada),
-          evento('enviada', 'rosa', despues(permisoCreada, 1)),
+          { ...evento('enviada', 'rosa', despues(permisoCreada, 1)), a: ['jorge'] },
         ],
         estado: 'enviada',
       },
@@ -802,7 +821,7 @@ function crearDatosEjemplo() {
         revisadaPor: { jorge: reunionRevisada },
         eventos: [
           evento('registrada', 'rosa', reunionCreada),
-          evento('enviada', 'rosa', despues(reunionCreada, 2)),
+          { ...evento('enviada', 'rosa', despues(reunionCreada, 2)), a: ['jorge'] },
           evento('revisada', 'jorge', reunionRevisada),
         ],
         estado: 'revisada',
@@ -829,7 +848,7 @@ function crearDatosEjemplo() {
         revisadaPor: {},
         eventos: [
           evento('registrada', 'rosa', utilesCreada),
-          evento('enviada', 'rosa', despues(utilesCreada, 1)),
+          { ...evento('enviada', 'rosa', despues(utilesCreada, 1)), a: ['jorge'] },
         ],
         estado: 'enviada',
       },
@@ -855,7 +874,7 @@ function crearDatosEjemplo() {
         revisadaPor: { jorge: diaHora(9, 20, 10) },
         eventos: [
           evento('registrada', 'rosa', vacunaCreada),
-          evento('enviada', 'rosa', despues(vacunaCreada, 1)),
+          { ...evento('enviada', 'rosa', despues(vacunaCreada, 1)), a: ['jorge'] },
           evento('revisada', 'jorge', diaHora(9, 20, 10)),
           evento('respuesta', 'jorge', diaHora(9, 20, 14), 'Gracias, mamá. La tarjeta está en el cajón del ropero.'),
           evento('decision', 'rosa', diaHora(8, 9, 30), 'La llevé a la posta en la mañana. Ya está vacunada.'),
@@ -885,7 +904,7 @@ function crearDatosEjemplo() {
         revisadaPor: { jorge: diaHora(4, 22, 5) },
         eventos: [
           evento('registrada', 'rosa', caidaCreada),
-          evento('enviada', 'rosa', despues(caidaCreada, 1)),
+          { ...evento('enviada', 'rosa', despues(caidaCreada, 1)), a: ['jorge'] },
           evento('decision', 'rosa', despues(caidaCreada, 40), 'La curé con agua oxigenada y una gasa. No fue necesario ir a la posta.'),
           evento('revisada', 'jorge', diaHora(4, 22, 5)),
           evento('respuesta', 'jorge', diaHora(4, 22, 9), 'Bien hecho, mamá. Si se le hincha, avíseme.'),
@@ -940,5 +959,5 @@ function crearDatosEjemplo() {
       rosa: haceTiempo({ horas: 2 }, ahora),
       jorge: diaHora(1, 22, 0),
     },
-  };
+  });
 }

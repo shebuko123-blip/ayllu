@@ -132,7 +132,7 @@ export function textoAviso({ evento, situacion }, verPor = usuarioActivoId()) {
   const quien = integrante(evento.autor)?.nombre ?? 'Alguien';
   const titulo = `«${situacion.titulo}»`;
   switch (evento.tipo) {
-    case 'enviada': return situacion.enviadaA.includes(verPor) ? `${quien} le envió ${titulo}` : `${quien} envió ${titulo}`;
+    case 'enviada': return (evento.a ?? situacion.enviadaA).includes(verPor) ? `${quien} le envió ${titulo}` : `${quien} envió ${titulo}`;
     case 'revisada': return `${quien} vio ${titulo}`;
     case 'respuesta': return `${quien} respondió sobre ${titulo}`;
     case 'decision': return evento.pideOpinion && situacion.enviadaA.includes(verPor)

@@ -106,14 +106,15 @@ function resultados(filtro) {
       </div>`;
   }
 
-  // La lista ya viene con las importantes abiertas primero (HU15 CA05); se muestra por partes (HU17 CA04)
-  const visibles = lista.slice(0, mostradas);
-  const importantes = visibles.filter(esImportanteAbierta);
+  // Importantes abiertas primero (HU15 CA05); cada grupo se muestra de 10 en 10 (HU17 CA04, 05 sección 2)
+  const todasImportantes = lista.filter(esImportanteAbierta);
+  const todasDemas = lista.filter((s) => !esImportanteAbierta(s));
   const grupos = [
-    { titulo: 'Importantes', items: importantes, hu: 'HU15' },
-    { titulo: importantes.length ? 'Las demás' : 'De la más reciente a la más antigua', items: visibles.filter((s) => !esImportanteAbierta(s)), hu: 'HU17' },
+    { titulo: 'Importantes', items: todasImportantes.slice(0, mostradas), hu: 'HU15' },
+    { titulo: todasImportantes.length ? 'Las demás' : 'De la más reciente a la más antigua', items: todasDemas.slice(0, mostradas), hu: 'HU17' },
   ].filter((g) => g.items.length);
-  const faltan = lista.length - visibles.length;
+  const visibles = grupos.flatMap((g) => g.items);
+  const faltan = Math.max(todasImportantes.length, todasDemas.length) - mostradas;
 
   return html`
     ${grupos.map((g, i) => html`
@@ -159,11 +160,12 @@ export function vistaSituaciones() {
     alMontar(contenedor) {
       contenedor.querySelector('.pantalla').addEventListener('click', (evento) => {
         if (evento.target.closest('[data-accion="ver-mas"]')) {
-          const antes = mostradas;
+          const enlaces = () => [...contenedor.querySelectorAll('.tarjeta-situacion__titulo a')];
+          const antes = new Set(enlaces().map((a) => a.getAttribute('href')));
           mostradas += POR_GRUPO;
           pintar(contenedor.querySelector('#resultados'), resultados(filtroActual));
           // El foco pasa a la primera de las nuevas, para seguir leyendo desde ahí
-          contenedor.querySelectorAll('.tarjeta-situacion__titulo a')[antes]?.focus();
+          enlaces().find((a) => !antes.has(a.getAttribute('href')))?.focus();
           anunciar(`Se agregaron más situaciones. ${textoResultado(filtroActual)}`);
           return;
         }
@@ -210,7 +212,8 @@ const MENSAJES = {
   motivoOtro: 'Escriba el motivo en pocas palabras.',
   titulo: 'Escriba qué pasó para que la familia lo entienda.',
   fecha: 'Elija el día en que pasó.',
-  destinatarios: 'Elija al menos a una persona para que se entere.',
+  fechaFutura: 'Ese día todavía no llega. Elija hoy o un día anterior.',
+  destinatarios: 'Elija también a la mamá, el papá o quien cuida. Los familiares de apoyo no pueden ser los únicos en recibirla.',
 };
 
 // El borrador vive en memoria mientras dura el flujo: volver atrás, cambiar de categoría o
@@ -340,7 +343,7 @@ function paso2() {
         <label for="fecha">¿Qué día pasó?</label>
         <p class="campo__ayuda ayuda-paso" id="fecha-ayuda">Ya está puesto el día de hoy. Cámbielo solo si fue otro día.</p>
         <input type="date" id="fecha" name="fecha" class="entrada" required aria-describedby="fecha-ayuda"
-          aria-invalid="false" value="${borrador.fecha}">
+          aria-invalid="false" max="${diaLocal()}" value="${borrador.fecha}">
         ${cajaError('fecha')}
       </div>
 
@@ -468,9 +471,9 @@ function validarPaso(form) {
       errores.push(form.querySelector('#titulo'));
       mostrarError(errores.at(-1), MENSAJES.titulo);
     }
-    if (!borrador.fecha) {
+    if (!borrador.fecha || borrador.fecha > diaLocal()) {
       errores.push(form.querySelector('#fecha'));
-      mostrarError(errores.at(-1), MENSAJES.fecha);
+      mostrarError(errores.at(-1), borrador.fecha ? MENSAJES.fechaFutura : MENSAJES.fecha);
     }
   }
   if (borrador.paso === 3 && !borrador.enviadaA.some((id) => integrante(id)?.rol !== 'apoyo')) {
@@ -480,10 +483,12 @@ function validarPaso(form) {
   return errores[0] ?? null;
 }
 
-function enfocarError(control) {
-  // En un grupo de opciones, el foco va a la primera opción; el lector lee la leyenda y el error
-  const destino = control.matches('fieldset') ? control.querySelector('input') : control;
-  destino.focus();
+/** En un grupo de opciones, el foco va a la opción marcada o a la primera; el lector lee la leyenda. */
+function enfocarControl(control) {
+  const destino = control.matches('fieldset')
+    ? control.querySelector('input:checked') ?? control.querySelector('input')
+    : control;
+  destino?.focus();
 }
 
 // --- Navegación entre pasos -----------------------------------------------------------------
@@ -493,7 +498,7 @@ function irAPaso(paso, { enfocar } = {}) {
   refrescar();
   window.scrollTo({ top: 0 });
   const destino = (enfocar && document.getElementById(enfocar)) || document.getElementById('paso-titulo');
-  destino?.focus();
+  if (destino) enfocarControl(destino);
   if (!enfocar) anunciar(`Paso ${paso} de 3: ${PASOS[paso - 1]}.`);
 }
 
@@ -589,7 +594,7 @@ export function vistaRegistrar({ query }) {
         evento.preventDefault();
         const conError = validarPaso(form);
         if (conError) {
-          enfocarError(conError);
+          enfocarControl(conError);
           return;
         }
         if (borrador.paso < 3) irAPaso(borrador.paso + 1);
@@ -633,7 +638,7 @@ export function vistaRegistrar({ query }) {
           if (!otro.hidden) form.querySelector('#motivo-otro').focus();
         } else if (campo.name === 'fecha') {
           borrador.fecha = campo.value;
-          if (campo.value) limpiarError(campo);
+          if (campo.value && campo.value <= diaLocal()) limpiarError(campo);
         } else if (campo.name === 'requiereRespuesta') {
           borrador.requiereRespuesta = campo.checked;
         } else if (campo.name === 'importante') {
@@ -913,9 +918,11 @@ function accionesEnvio(s, yo) {
     </section>`;
 }
 
-async function alAccionar(evento, s) {
+async function alAccionar(evento, pintada) {
   const boton = evento.target.closest('[data-accion]');
   if (!boton) return;
+  // Otra pestaña pudo cambiarla después de pintar: se decide con lo que está guardado ahora
+  const s = situacion(pintada.id) ?? pintada;
 
   if (boton.dataset.accion === 'enviar-a' || boton.dataset.accion === 'reenviar') {
     const ids = boton.dataset.persona ? [boton.dataset.persona] : s.enviadaA;
@@ -946,6 +953,11 @@ async function alAccionar(evento, s) {
       iconoAccion: 'star',
     });
     if (!si) return;
+    if (Boolean(situacion(s.id)?.importante) === marcar) {
+      refrescar();
+      avisar(marcar ? 'Alguien de la familia ya la había marcado como importante.' : 'Alguien de la familia ya le había quitado la marca de importante.', { icono: 'star' });
+      return;
+    }
     cambiarImportante(s.id, marcar);
     document.getElementById('titulo-detalle')?.focus();
     avisar(marcar ? 'Listo. La situación está marcada como importante.' : 'Listo. Se quitó la marca de importante.', { icono: 'star' });
