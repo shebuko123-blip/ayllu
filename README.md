@@ -13,9 +13,9 @@ Proyecto final del curso **HCI for UX Design (1ASI0784)**, Universidad Peruana d
 
 | Integrante | Código | Carrera |
 |---|---|---|
-| [Nombre y apellidos] | [u2025xxxxx] | [Carrera] |
-| [Nombre y apellidos] | [u2025xxxxx] | [Carrera] |
-| [Nombre y apellidos] | [u2025xxxxx] | [Carrera] |
+| Aquije Guerra, Jessica Pierina | u202516772 | Ing. de Sistemas de Información |
+| Flores Retamozo, Ammy Estrella | u202510390 | Ing. de Sistemas de Información |
+| Lopez Grandez, Sebastián Rodrigo | u202517556 | Ing. de Sistemas de Información |
 
 ## Estructura
 
