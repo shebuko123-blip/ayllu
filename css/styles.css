@@ -427,6 +427,7 @@ main:focus { outline: none; }
 .registrar-inferior { display: none; }
 
 @media (max-width: 79.999em) {
+  :root { --etiqueta-inferior: var(--fs-small); }
   .barra__fila { flex-wrap: nowrap; gap: var(--space-2); }
 
   .secciones {
@@ -466,11 +467,10 @@ main:focus { outline: none; }
     border-block-end: 0;
     border-block-start: 3px solid transparent;
     border-radius: 0;
-    font-size: var(--fs-small);
+    font-size: var(--etiqueta-inferior);
     line-height: 1.15;
     text-align: center;
-    white-space: normal;
-    hyphens: auto;
+    white-space: nowrap;   /* la etiqueta siempre en una línea */
   }
   .seccion .icono { inline-size: 1.5rem; block-size: 1.5rem; }
   .seccion[aria-current="page"] {
@@ -486,11 +486,12 @@ main:focus { outline: none; }
     inline-size: 100%;
     padding: 0 var(--space-1) var(--space-2);
     color: var(--ink);
-    font-size: var(--fs-small);
+    font-size: var(--etiqueta-inferior);
     font-weight: 700;
     line-height: 1.15;
     text-align: center;
     text-decoration: none;
+    white-space: nowrap;
   }
   .registrar-inferior__circulo {
     display: grid;
@@ -525,6 +526,26 @@ main:focus { outline: none; }
     min-inline-size: 2.667rem;   /* 48 px con letra normal; crece con la letra */
     padding-inline: 0.125rem;
   }
+
+  /* Barra inferior: cada espacio mide lo que su etiqueta, para que "Situaciones"
+     quepa en una línea. La etiqueta se queda en 16 px (el mínimo) aunque la letra
+     sea "Grande" o "Muy grande", porque más grande ya no cabe en un teléfono;
+     los íconos sí crecen. */
+  :root { --etiqueta-inferior: 16px; }
+  .secciones__lista {
+    grid-template-columns: repeat(5, max-content);
+    justify-content: space-between;
+    padding-inline: var(--space-2);
+  }
+  .seccion, .registrar-inferior { padding-inline: 0.125rem; min-inline-size: 3rem; }
+}
+
+/* Teléfonos muy angostos (< 360 px): única excepción al mínimo de 16 px, para que
+   las 5 etiquetas sigan en una línea */
+@media (max-width: 22.499em) {
+  :root { --etiqueta-inferior: 15px; }
+  .secciones__lista { padding-inline: 0.125rem; }
+  .seccion, .registrar-inferior { padding-inline: 0; min-inline-size: 2.667rem; }
 }
 
 /* Pantallas angostas: solo el símbolo del logo ("ayllu" sigue como nombre accesible) */
