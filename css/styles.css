@@ -1739,6 +1739,190 @@ html[data-ayudas="ocultas"] .ayuda-paso { display: none; }
 .tarea-ayuda[open] summary { border-block-end: 1px solid var(--border); }
 .tarea-ayuda .pasos-ayuda { padding: var(--space-4); }
 
+/* --- Landing (L-01, pages/index.html) -------------------------------------------- */
+
+/* Barra: logo, enlaces a las secciones de la página y "Probar AYLLU" (secundario: la acción
+   terracota es la del hero). En móvil los enlaces bajan a su propia fila, nunca a un menú. */
+.landing-barra { flex-wrap: wrap; }
+.landing-nav { order: 3; flex-basis: 100%; }
+.landing-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.landing-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-min);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.landing-nav a:hover { background: var(--surface-alt); text-decoration: underline; }
+.landing-barra__probar { margin-inline-start: auto; }
+/* En pantallas angostas la barra ocupa dos filas: no se queda fija para no tapar el contenido */
+@media (max-width: 63.999em) {
+  .landing .barra { position: static; }
+  .paso-landing__captura { justify-self: center; }
+}
+@media (min-width: 64em) {
+  .landing-barra { flex-wrap: nowrap; }
+  .landing-nav { order: 0; flex: 1; flex-basis: auto; display: flex; justify-content: center; }
+}
+
+.landing-main { display: grid; gap: var(--space-24); padding-block-start: var(--space-8); }
+@media (prefers-reduced-motion: no-preference) {
+  html:has(body.landing) { scroll-behavior: smooth; }
+}
+
+/* Hero: texto sobre crema (nunca sobre la foto) y la foto al lado */
+.hero { display: grid; gap: var(--space-8); align-items: center; }
+.hero__texto { display: grid; gap: var(--space-6); }
+.hero__titulo { font-size: clamp(var(--fs-h1), 6vw, var(--fs-display)); line-height: 1.1; }
+.hero__frase { max-inline-size: 36rem; color: var(--ink-muted); font-size: var(--fs-lead); }
+.hero__acciones { display: grid; justify-items: start; gap: var(--space-2); }
+.hero__nota { color: var(--ink-muted); font-size: var(--fs-small); }
+.hero__foto { overflow: hidden; border-radius: var(--radius-xl); }
+.hero__foto img { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+@media (min-width: 56em) {
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-12); }
+}
+
+/* Secciones */
+.landing-seccion { display: grid; gap: var(--space-8); }
+.landing-seccion__cabecera { display: grid; gap: var(--space-3); max-inline-size: var(--reading-max); }
+.landing-seccion__cabecera p { color: var(--ink-muted); font-size: var(--fs-lead); }
+
+/* Banda verde molle (30 %): ocupa todo el ancho aunque la sección esté dentro de <main> */
+.landing-seccion--banda {
+  padding-block: var(--space-16);
+  background: var(--secondary-deep);
+  color: var(--on-secondary);
+  box-shadow: 0 0 0 100vmax var(--secondary-deep);
+  clip-path: inset(0 -100vmax);
+}
+.landing-seccion--banda .landing-seccion__cabecera p { color: var(--on-secondary); }
+
+/* El problema en 3 datos */
+.datos { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+@media (min-width: 56em) { .datos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.dato {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-block-start: 6px solid var(--secondary);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.dato__cifra { font-family: var(--font-display); font-variation-settings: 'SOFT' 50; font-weight: 600; font-size: var(--fs-h1); line-height: 1.1; color: var(--secondary-deep); }
+.dato__texto { font-size: var(--fs-lead); }
+.dato__fuente { color: var(--ink-muted); font-size: var(--fs-small); }
+
+/* Cómo funciona: captura del celular y su paso */
+.pasos-landing { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; counter-reset: paso-landing; }
+@media (min-width: 56em) { .pasos-landing { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-8); } }
+.paso-landing { display: grid; gap: var(--space-4); align-content: start; counter-increment: paso-landing; }
+.paso-landing__captura {
+  max-inline-size: 18rem;
+  overflow: hidden;
+  border: 6px solid var(--ink);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-floating);
+}
+.paso-landing__captura img { inline-size: 100%; aspect-ratio: 780 / 1300; object-fit: cover; object-position: top; }
+.paso-landing__texto { display: grid; gap: var(--space-2); }
+.paso-landing__texto h3::before {
+  content: counter(paso-landing);
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  margin-inline-end: var(--space-3);
+  border-radius: 50%;
+  background: var(--secondary-tint);
+  color: var(--secondary-deep);
+  vertical-align: middle;
+}
+.paso-landing__texto p { color: var(--ink-muted); }
+
+/* Para quién */
+.segmentos { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+@media (min-width: 56em) { .segmentos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.segmento {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+}
+.segmento__icono {
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: 50%;
+  background: var(--secondary-tint);
+  color: var(--secondary-deep);
+}
+.segmento__icono .icono { inline-size: 1.5rem; block-size: 1.5rem; }
+.segmento__lista { display: grid; gap: var(--space-2); padding-inline-start: var(--space-6); color: var(--ink-muted); }
+
+/* Accesibilidad */
+.accesible { display: grid; gap: var(--space-8); align-items: start; }
+@media (min-width: 56em) { .accesible { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+.accesible__lista { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.accesible__lista li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; }
+.accesible__lista .icono { inline-size: 1.75rem; block-size: 1.75rem; color: var(--secondary); }
+.accesible__prueba { display: grid; gap: var(--space-4); padding: var(--space-6); }
+
+/* Lo que aprendimos */
+.aprendimos { display: grid; gap: var(--space-8); align-items: start; }
+@media (min-width: 56em) { .aprendimos { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); } }
+.aprendimos__foto { overflow: hidden; border-radius: var(--radius-xl); }
+.aprendimos__foto img { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.aprendimos__texto { display: grid; gap: var(--space-4); }
+.aprendimos__texto > p:first-of-type { color: var(--ink-muted); font-size: var(--fs-lead); }
+.hallazgos { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.hallazgo { display: grid; gap: var(--space-2); padding-inline-start: var(--space-4); border-inline-start: 4px solid var(--secondary); }
+.hallazgo__que { font-weight: 700; }
+.hallazgo__como { color: var(--ink-muted); }
+
+/* Quiénes somos */
+.equipo { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.persona-equipo { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); font-weight: 700; }
+
+/* Cierre */
+.cierre-landing {
+  justify-items: start;
+  gap: var(--space-4);
+  padding: var(--space-12) var(--space-8);
+  border-radius: var(--radius-xl);
+  background: var(--surface-alt);
+}
+.cierre-landing p { max-inline-size: var(--reading-max); font-size: var(--fs-lead); }
+
+/* Pie verde molle */
+.pie { background: var(--secondary-deep); color: var(--on-secondary); }
+.pie__contenido {
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: calc(var(--content-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: var(--space-12) var(--gutter);
+}
+.pie__marca { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-display); font-variation-settings: 'SOFT' 50; font-weight: 600; font-size: 1.5rem; }
+.pie__marca img { inline-size: 2rem; block-size: 2rem; padding: 0.2rem; border-radius: var(--radius-sm); background: var(--canvas); }
+
 /* 7. UTILIDADES ============================================================ */
 
 .visualmente-oculto {
