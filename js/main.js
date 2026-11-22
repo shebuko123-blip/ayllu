@@ -11,9 +11,9 @@ import {
   html, pintar, avatar, iniciales, nombreRol, avisar, anunciar, cabecera, icono, textoAviso, ICONO_AVISO,
 } from './ui.js';
 import { fechaHumana, hora } from './fechas.js';
-import { puedeLeer, leerEnVozAlta, detenerLectura } from './voz.js';
+import { puedeLeer, leerEnVoz, enFrases, detenerLectura, estadoLectura } from './voz.js';
 import { vistaInicio } from './vistas/inicio.js';
-import { vistaSituaciones, vistaRegistrar, vistaDetalle } from './vistas/situaciones.js';
+import { vistaSituaciones, vistaRegistrar, vistaDetalle, vistaCorregir } from './vistas/situaciones.js';
 import { vistaAcuerdos, vistaEditarAcuerdo } from './vistas/acuerdos.js';
 import { vistaFamilia, vistaMenor, vistaInvitar, vistaCuenta, restaurarConConfirmacion } from './vistas/familia.js';
 import { vistaBienvenida, vistaConfigurar, vistaInvitacion } from './vistas/onboarding.js';
@@ -27,6 +27,7 @@ definirRuta('/inicio', vistaInicio);
 definirRuta('/situaciones', vistaSituaciones);
 definirRuta('/situaciones/nueva', vistaRegistrar);
 definirRuta('/situaciones/:id', vistaDetalle);
+definirRuta('/situaciones/:id/editar', vistaCorregir);
 definirRuta('/acuerdos', vistaAcuerdos);
 definirRuta('/acuerdos/editar', vistaEditarAcuerdo);
 definirRuta('/familia', vistaFamilia);
@@ -59,6 +60,10 @@ function aplicarPreferencias() {
   if (altoContraste) raiz.dataset.contrast = 'alto';
   else delete raiz.dataset.contrast;
 
+  // HU46 CA05: las instrucciones breves de cada paso se pueden ocultar
+  if (preferencias().ayudasPasos === false) raiz.dataset.ayudas = 'ocultas';
+  else delete raiz.dataset.ayudas;
+
   for (const opcion of document.querySelectorAll('input[name="tamano-letra"]')) {
     opcion.checked = opcion.value === (tamanoLetra ?? 'normal');
   }
@@ -79,7 +84,15 @@ $('interruptor-contraste').addEventListener('change', (evento) => {
   anunciar(evento.target.checked ? 'Alto contraste activado.' : 'Alto contraste desactivado.');
 });
 
-// --- Escuchar esta pantalla (D5; versión completa en la fase 6) ---------------------------
+// HU46 CA05: "Ocultar ayudas" / "Mostrar ayudas" en los flujos de pasos (el botón vive en indicadorPasos)
+document.addEventListener('click', (evento) => {
+  if (!evento.target.closest('[data-accion="alternar-ayudas"]')) return;
+  const mostrar = preferencias().ayudasPasos === false;
+  guardarPreferencia('ayudasPasos', mostrar);
+  anunciar(mostrar ? 'Se muestran las ayudas de cada paso.' : 'Se ocultaron las ayudas. Puede volver a mostrarlas con el mismo botón.');
+});
+
+// --- Escuchar esta pantalla (D5, HU43): la misma lectura que usa cada situación ---
 
 const botonEscuchar = $('boton-escuchar-pantalla');
 
@@ -93,17 +106,14 @@ if (!puedeLeer()) {
   botonEscuchar.closest('.panel__seccion').innerHTML =
     '<p class="campo__ayuda">Su navegador no puede leer en voz alta. Pruebe con Chrome o Edge.</p>';
 } else {
-  let leyendo = false;
   botonEscuchar.addEventListener('click', () => {
-    if (leyendo) {
+    if (estadoLectura('pantalla') !== 'detenido') {
       detenerLectura();
       return;
     }
-    const texto = $('contenido').innerText.replace(/\s+\n/g, '\n').trim();
-    leyendo = leerEnVozAlta(texto, {
-      alTerminar: () => { leyendo = false; mostrarEscuchando(false); },
+    leerEnVoz('pantalla', enFrases($('contenido').innerText), {
+      alCambiar: (estado) => mostrarEscuchando(estado !== 'detenido'),
     });
-    mostrarEscuchando(leyendo);
   });
   window.addEventListener('hashchange', detenerLectura);
 }

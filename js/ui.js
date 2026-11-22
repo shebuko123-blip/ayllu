@@ -175,11 +175,20 @@ export function enConstruccion(texto, fase) {
     </div>`;
 }
 
-/** "Paso 2 de 3 · Cuéntelo" con su barra (heurística 1). Se usa en todos los flujos de 3 pasos. */
+/**
+ * "Paso 2 de 3 · Cuéntelo" con su barra (heurística 1, HU46 CA04). Se usa en todos los flujos de 3 pasos.
+ * Al lado, "Ocultar ayudas" / "Mostrar ayudas" para quien ya conoce la tarea (HU46 CA05).
+ */
 export function indicadorPasos(paso, nombres) {
+  const ocultas = document.documentElement.dataset.ayudas === 'ocultas';
   return html`
     <div class="pasos" data-hu="HU46">
-      <p class="pasos__texto"><strong>Paso ${paso} de ${nombres.length}</strong> · ${nombres[paso - 1]}</p>
+      <div class="pasos__fila">
+        <p class="pasos__texto"><strong>Paso ${paso} de ${nombres.length}</strong> · ${nombres[paso - 1]}</p>
+        <button type="button" class="boton boton--fantasma pasos__ayudas" id="boton-ayudas" data-accion="alternar-ayudas">
+          ${icono(ocultas ? 'help' : 'eye')}${ocultas ? 'Mostrar ayudas' : 'Ocultar ayudas'}
+        </button>
+      </div>
       <div class="pasos__barra" aria-hidden="true">
         ${nombres.map((_, i) => html`<span class="pasos__segmento ${i < paso ? 'pasos__segmento--hecho' : ''}"></span>`)}
       </div>

@@ -17,6 +17,7 @@
         if (pref && pref.tamanoLetra && pref.tamanoLetra !== 'normal') raiz.dataset.textSize = pref.tamanoLetra;
         var alto = pref ? pref.altoContraste : matchMedia('(prefers-contrast: more)').matches;
         if (alto) raiz.dataset.contrast = 'alto';
+        if (pref && pref.ayudasPasos === false) raiz.dataset.ayudas = 'ocultas';
       } catch (e) { /* sin almacenamiento: valores por defecto */ }
     })();
   </script>
@@ -197,17 +198,54 @@
     </div>
   </dialog>
 
-  <!-- Ayuda (G-04): mismo lugar en todas las pantallas (WCAG 3.2.6). Guía completa en la fase 7 (HU46) -->
-  <dialog class="dialogo dialogo--ancho" id="dialogo-ayuda" aria-labelledby="ayuda-titulo" closedby="any">
+  <!-- Ayuda (G-04): mismo lugar en todas las pantallas (WCAG 3.2.6). Guía de uso en 5 tareas (HU46) -->
+  <dialog class="dialogo dialogo--ancho" id="dialogo-ayuda" aria-labelledby="ayuda-titulo" closedby="any" data-hu="HU46">
     <div class="dialogo__cuerpo">
       <h2 id="ayuda-titulo">¿Cómo usar AYLLU?</h2>
-      <p class="dialogo__texto">AYLLU guarda lo que pasa con Mía para que toda la familia lo sepa y nada se pierda.</p>
-      <ol class="pasos-ayuda">
-        <li><strong>Registre lo que pasó</strong><span>Toque «Registrar situación». Puede escribir o contarlo con su voz.</span></li>
-        <li><strong>Su familia lo revisa a su hora</strong><span>En cada situación verá si Jorge ya la vio y qué respondió.</span></li>
-        <li><strong>Queda guardado lo que deciden</strong><span>En «Acuerdos» está lo que usted puede resolver sola y lo que conviene consultar.</span></li>
-        <li><strong>¿Le cuesta leer?</strong><span>Toque «Aa» arriba para agrandar la letra o activar el alto contraste.</span></li>
-      </ol>
+      <p class="dialogo__texto">AYLLU guarda lo que pasa con Mía para que toda la familia lo sepa y nada se pierda. Toque una tarea para ver sus pasos.</p>
+      <div class="tareas-ayuda">
+        <details class="tarea-ayuda" open>
+          <summary>Registrar lo que pasó</summary>
+          <ol class="pasos-ayuda">
+            <li><strong>Toque «Registrar»</strong><span>Está abajo, al centro, o arriba en la computadora.</span></li>
+            <li><strong>Elija de qué trata</strong><span>Salud, Colegio, Permiso u Otro.</span></li>
+            <li><strong>Cuéntelo</strong><span>Escríbalo o toque «Grabar nota de voz» para contarlo con su voz.</span></li>
+            <li><strong>Revise y envíe</strong><span>Si algo no está bien, toque «Cambiar». Nada de lo que escribió se borra.</span></li>
+          </ol>
+        </details>
+        <details class="tarea-ayuda">
+          <summary>Saber si su familia ya la vio</summary>
+          <ol class="pasos-ayuda">
+            <li><strong>Abra «Situaciones»</strong><span>Cada tarjeta dice «Pendiente de revisión» o «Revisada».</span></li>
+            <li><strong>Abra la situación</strong><span>En «El hilo» verá quién la vio, qué respondió y qué falta.</span></li>
+            <li><strong>Si nadie responde</strong><span>En Inicio verá «Sin respuesta todavía» y un botón para llamar.</span></li>
+          </ol>
+        </details>
+        <details class="tarea-ayuda">
+          <summary>Buscar una situación</summary>
+          <ol class="pasos-ayuda">
+            <li><strong>Abra «Situaciones»</strong><span>Arriba está el campo «Buscar una situación».</span></li>
+            <li><strong>Escriba una palabra</strong><span>Por ejemplo, «fiebre». No importan las tildes ni las mayúsculas.</span></li>
+            <li><strong>Toque el título</strong><span>Se abre la situación. Para ver todas otra vez, toque «Borrar».</span></li>
+          </ol>
+        </details>
+        <details class="tarea-ayuda">
+          <summary>Corregir o cerrar una situación</summary>
+          <ol class="pasos-ayuda">
+            <li><strong>Abra la situación</strong><span>Solo quien la registró puede corregirla.</span></li>
+            <li><strong>Toque «Corregir situación»</strong><span>Cambie lo que está mal y toque «Guardar corrección». Lo que decía antes queda guardado.</span></li>
+            <li><strong>Cuando quede resuelta, toque «Cerrar situación»</strong><span>Cuente cómo se resolvió. Si hace falta, puede volver a abrirla.</span></li>
+          </ol>
+        </details>
+        <details class="tarea-ayuda">
+          <summary>Leer mejor o escuchar</summary>
+          <ol class="pasos-ayuda">
+            <li><strong>Toque «Letra» (Aa) arriba</strong><span>Elija una letra más grande o active el alto contraste.</span></li>
+            <li><strong>Para escuchar, toque «Escuchar esta situación»</strong><span>Puede pausar y elegir la velocidad.</span></li>
+            <li><strong>Si ya conoce los pasos</strong><span>Al registrar, toque «Ocultar ayudas» para ver solo lo necesario.</span></li>
+          </ol>
+        </details>
+      </div>
       <form method="dialog" class="dialogo__acciones">
         <button class="boton boton--secundario" value="cerrar" autofocus>Entendido</button>
       </form>

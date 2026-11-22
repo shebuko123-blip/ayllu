@@ -32,6 +32,7 @@ function completar(datos) {
     s.resultado ??= s.estado === 'cerrada' ? (s.eventos.findLast((e) => e.tipo === 'cerrada')?.texto || null) : null;
     s.original ??= null;
     s.corregidaEn ??= null;
+    s.vistaPor ??= { [s.autor]: s.creadaEn, ...s.revisadaPor };   // HU24: cuándo la abrió cada persona por última vez
     s.estadoGeneral = estadoGeneral(s);
   }
   return datos;
@@ -230,6 +231,7 @@ export function diaLocal(fecha = new Date()) {
 export function registrarSituacion({
   categoria, titulo, descripcion = '', importante = false, enviadaA = [],
   motivo = '', fecha = null, curso = '', requiereRespuesta = false,
+  audio = null, transcripcion = null,
 }) {
   const autor = usuarioActivoId();
   const ahora = new Date().toISOString();
@@ -253,12 +255,13 @@ export function registrarSituacion({
       resultado: null,
       original: null,
       corregidaEn: null,
-      audio: null,
-      transcripcion: null,
+      audio: audio ? { url: audio.url, duracion: audio.duracion } : null,   // HU12 CA05
+      transcripcion: transcripcion?.trim() || null,                          // HU13 CA01 (null si no se pudo, CA05)
       autor,
       creadaEn: ahora,
       enviadaA: [...enviadaA],
       revisadaPor: {},
+      vistaPor: { [autor]: ahora },                          // HU24
       eventos,
       estado: enviadaA.length ? 'enviada' : 'registrada',
       estadoGeneral: 'nueva',
@@ -341,6 +344,49 @@ export function enviarSituacion(id, ids, personaId = usuarioActivoId()) {
     agregarEvento(s, 'enviada', personaId, nuevos.length ? '' : 'Se la volvió a enviar como recordatorio.', { a: [...ids] });
     if (s.estado === 'registrada') s.estado = 'enviada';
   });
+}
+
+/**
+ * HU13 CA03: corregir la versión escrita de la nota de voz mientras la situación siga abierta.
+ * Queda en el hilo ("Jorge corrigió el texto de la nota de voz") y avisa a la familia.
+ */
+export function corregirTranscripcion(id, texto, personaId = usuarioActivoId()) {
+  return cambiarSituacion(id, (s) => {
+    const nuevo = String(texto ?? '').trim() || null;
+    if (s.estado === 'cerrada' || !s.audio || nuevo === s.transcripcion) return;
+    s.transcripcion = nuevo;
+    agregarEvento(s, 'corregida', personaId, '', { que: 'transcripcion' });
+  });
+}
+
+// --- Corregir una situación (HU16) ------------------------------------------------------
+
+/** CA01 y CA04: solo quien la registró, y mientras siga abierta. */
+export function puedeCorregir(s, persona = usuarioActivo()) {
+  return Boolean(s && persona) && s.autor === persona.id && s.estado !== 'cerrada';
+}
+
+export const CAMPOS_CORREGIBLES = ['titulo', 'motivo', 'descripcion', 'curso', 'fecha'];
+
+/**
+ * HU16: guarda los datos corregidos. La primera versión se conserva en "original" (CA05),
+ * se anota cuándo se corrigió (CA02) y el hilo lo cuenta a la familia (CA03).
+ * Devuelve los campos que cambiaron ([] si no cambió nada).
+ */
+export function corregirSituacion(id, datos, personaId = usuarioActivoId()) {
+  const s = situacion(id);
+  if (!puedeCorregir(s, integrante(personaId))) return [];
+  const limpio = Object.fromEntries(CAMPOS_CORREGIBLES.map((c) => [c, String(datos[c] ?? s[c] ?? '').trim()]));
+  if (s.categoria !== 'colegio') limpio.curso = s.curso ?? '';
+  const cambiados = CAMPOS_CORREGIBLES.filter((c) => limpio[c] !== (s[c] ?? ''));
+  if (!cambiados.length) return [];
+  cambiarSituacion(id, (x) => {
+    x.original ??= Object.fromEntries(CAMPOS_CORREGIBLES.map((c) => [c, x[c] ?? '']));
+    Object.assign(x, limpio);
+    x.corregidaEn = new Date().toISOString();
+    agregarEvento(x, 'corregida', personaId, '', { que: cambiados.join(',') });
+  });
+  return cambiados;
 }
 
 /** HU34: cerrar exige contar cómo se resolvió (CA02). El resultado queda en la situación y en el hilo. */
@@ -547,6 +593,45 @@ export function eventosRecientes(anterior, personaId = usuarioActivoId()) {
   return avisosPara(personaId).filter((a) => !antes.has(`${a.situacion.id}|${a.evento.tipo}|${a.evento.fecha}`));
 }
 
+// --- Novedades desde la última visita (HU24) ------------------------------------------
+// Una situación es novedad para una persona si alguien más hizo algo en ella después de la
+// última vez que esa persona la abrió (vistaPor). Abrirla la deja como vista (CA04).
+
+const TIPOS_NOVEDAD = new Set(['registrada', ...TIPOS_AVISO]);
+
+function eventosNuevos(s, persona) {
+  if (!persona) return [];
+  // Si nunca la abrió, cuenta desde que llegó a la familia (lo anterior a su llegada no es nuevo)
+  const desde = s.vistaPor?.[persona.id] ?? persona.invitacion?.aceptadaEn ?? '';
+  return s.eventos.filter((e) => e.autor !== persona.id && TIPOS_NOVEDAD.has(e.tipo) && e.fecha > desde
+    && (e.tipo !== 'revisada' || s.autor === persona.id));   // "Jorge la vio" solo le importa a quien la escribió
+}
+
+/** HU24 CA03: la situación tiene algo que esta persona todavía no vio. */
+export function esNovedad(s, personaId = usuarioActivoId()) {
+  return eventosNuevos(s, integrante(personaId)).length > 0;
+}
+
+/**
+ * HU24 CA01: las situaciones con novedades para esta persona, de la más reciente a la más antigua.
+ * Cada una con su último evento nuevo: [{ situacion, evento }].
+ */
+export function novedades(personaId = usuarioActivoId()) {
+  const persona = integrante(personaId);
+  return leer().situaciones
+    .filter((s) => puedeVer(s, persona))
+    .map((s) => ({ situacion: s, evento: eventosNuevos(s, persona).sort((a, b) => a.fecha.localeCompare(b.fecha)).at(-1) }))
+    .filter((n) => n.evento)
+    .sort((a, b) => b.evento.fecha.localeCompare(a.evento.fecha));
+}
+
+/** HU24 CA04: al abrirla deja de ser novedad. No escribe nada si no había novedades. */
+export function marcarVista(id, personaId = usuarioActivoId()) {
+  const s = situacion(id);
+  if (!s || !esNovedad(s, personaId)) return true;
+  return cambiarSituacion(id, (x) => { x.vistaPor = { ...x.vistaPor, [personaId]: new Date().toISOString() }; });
+}
+
 // --- Familia: invitar, aceptar, perfil del menor y espacio nuevo (HU01–HU06) ---------
 
 // Sin letras ni números que se confundan al dictarlos o leerlos (0/O, 1/I/L, 2/Z, 5/S, 8/B)
@@ -750,7 +835,6 @@ function crearDatosEjemplo() {
         titulo: 'Mía tiene fiebre desde la tarde',
         descripcion: 'Le di paracetamol como dijo la doctora y le estoy poniendo paños. Si en la noche sigue, le aviso.',
         importante: true,
-        // La nota de voz de ejemplo se agrega en la fase 6 (assets/videos/nota-ejemplo.m4a)
         motivo: 'Fiebre',
         fecha: diaLocal(fiebreCreada),
         curso: '',
@@ -759,12 +843,13 @@ function crearDatosEjemplo() {
         resultado: null,
         original: null,
         corregidaEn: null,
-        audio: { url: '../assets/videos/nota-ejemplo.m4a', duracion: 20 },
+        audio: { url: '../assets/videos/nota-ejemplo.wav', duracion: 11 },
         transcripcion: 'Mía tiene fiebre desde la tarde. Le di paracetamol como dijo la doctora y le estoy poniendo paños. Si en la noche sigue, te aviso.',
         autor: 'rosa',
         creadaEn: fiebreCreada,
         enviadaA: ['jorge'],
         revisadaPor: { jorge: fiebreRevisada },
+        vistaPor: { rosa: fiebreCreada, jorge: fiebreRespuesta },   // Rosa todavía no vio la respuesta de Jorge
         eventos: [
           evento('registrada', 'rosa', fiebreCreada),
           { ...evento('enviada', 'rosa', despues(fiebreCreada, 1)), a: ['jorge'] },
@@ -793,6 +878,7 @@ function crearDatosEjemplo() {
         creadaEn: permisoCreada,
         enviadaA: ['jorge'],
         revisadaPor: {},
+        vistaPor: { rosa: permisoCreada },   // Jorge nunca la abrió: es novedad para él
         eventos: [
           evento('registrada', 'rosa', permisoCreada),
           { ...evento('enviada', 'rosa', despues(permisoCreada, 1)), a: ['jorge'] },
@@ -819,6 +905,7 @@ function crearDatosEjemplo() {
         creadaEn: reunionCreada,
         enviadaA: ['jorge'],
         revisadaPor: { jorge: reunionRevisada },
+        vistaPor: { rosa: despues(reunionRevisada, 30), jorge: reunionRevisada },
         eventos: [
           evento('registrada', 'rosa', reunionCreada),
           { ...evento('enviada', 'rosa', despues(reunionCreada, 2)), a: ['jorge'] },
@@ -846,6 +933,7 @@ function crearDatosEjemplo() {
         creadaEn: utilesCreada,
         enviadaA: ['jorge'],
         revisadaPor: {},
+        vistaPor: { rosa: utilesCreada },
         eventos: [
           evento('registrada', 'rosa', utilesCreada),
           { ...evento('enviada', 'rosa', despues(utilesCreada, 1)), a: ['jorge'] },
@@ -872,6 +960,7 @@ function crearDatosEjemplo() {
         creadaEn: vacunaCreada,
         enviadaA: ['jorge'],
         revisadaPor: { jorge: diaHora(9, 20, 10) },
+        vistaPor: { rosa: diaHora(8, 9, 32), jorge: diaHora(8, 20, 0) },
         eventos: [
           evento('registrada', 'rosa', vacunaCreada),
           { ...evento('enviada', 'rosa', despues(vacunaCreada, 1)), a: ['jorge'] },
@@ -902,6 +991,7 @@ function crearDatosEjemplo() {
         creadaEn: caidaCreada,
         enviadaA: ['jorge'],
         revisadaPor: { jorge: diaHora(4, 22, 5) },
+        vistaPor: { rosa: diaHora(3, 10, 0), jorge: diaHora(4, 22, 9) },   // Jorge no vio que Rosa la cerró
         eventos: [
           evento('registrada', 'rosa', caidaCreada),
           { ...evento('enviada', 'rosa', despues(caidaCreada, 1)), a: ['jorge'] },

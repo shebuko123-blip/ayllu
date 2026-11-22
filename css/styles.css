@@ -1081,6 +1081,8 @@ dialog:modal::backdrop {
   font-weight: 700;
 }
 .campo__error[hidden] { display: none; }
+/* Lo oculto con el atributo hidden queda oculto aunque su clase le dé display */
+[hidden] { display: none !important; }
 .campo__error .icono { margin-block-start: 0.2em; }
 .campo--error .entrada { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
 .campo--error .opcion-categoria__caja,
@@ -1234,6 +1236,7 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .opcion-categoria--salud { --cat-tint: var(--cat-salud-tint); --cat-ink: var(--cat-salud-ink); }
 .opcion-categoria--colegio { --cat-tint: var(--cat-colegio-tint); --cat-ink: var(--cat-colegio-ink); }
 .opcion-categoria--permiso { --cat-tint: var(--cat-permiso-tint); --cat-ink: var(--cat-permiso-ink); }
+.acceso--voz { --cat-tint: var(--primary-tint); --cat-ink: var(--primary); }
 .opcion-categoria--otro { --cat-tint: var(--cat-otro-tint); --cat-ink: var(--cat-otro-ink); }
 .opcion-categoria input:hover + .opcion-categoria__caja { background: var(--surface-alt); }
 .opcion-categoria input:checked + .opcion-categoria__caja {
@@ -1276,6 +1279,58 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .camino[aria-disabled="true"] { border-style: dashed; color: var(--ink-muted); cursor: not-allowed; }
 .aviso-voz { display: flex; align-items: flex-start; gap: var(--space-2); margin-block-start: calc(-1 * var(--space-6)); }
 .aviso-voz .icono { margin-block-start: 0.2em; }
+.camino[aria-disabled="true"] + .aviso-voz { margin-block-start: 0; }
+
+/* Grabador de nota de voz (HU12): un toque empieza, otro termina (nunca mantener presionado) */
+.grabador {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-4);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: center;
+}
+.grabador > .campo, .grabador > .aviso { justify-self: stretch; text-align: start; }
+.grabador__boton {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--ink);
+  font-weight: 700;
+}
+.grabador__circulo {
+  display: grid;
+  place-items: center;
+  inline-size: 6rem;
+  block-size: 6rem;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.grabador__boton:hover .grabador__circulo { background: var(--primary-hover); }
+.grabador__circulo .icono { inline-size: 2.5rem; block-size: 2.5rem; }
+.grabador__texto { font-size: var(--fs-h3); }
+.grabador__tiempo { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-lead); font-weight: 700; font-variant-numeric: tabular-nums; }
+.grabador__punto { inline-size: 0.75rem; block-size: 0.75rem; border-radius: 50%; background: var(--danger); }
+.grabador__nivel { inline-size: min(100%, 16rem); block-size: 0.75rem; border-radius: var(--radius-pill); background: var(--surface-alt); overflow: hidden; }
+.grabador__nivel span { display: block; block-size: 100%; background: var(--secondary); transform: scaleX(0); transform-origin: left; }
+.grabador__vivo { max-inline-size: var(--reading-max); color: var(--ink-muted); font-style: italic; }
+.grabador__lista { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-lead); font-weight: 700; color: var(--success); }
+.grabador__acciones { justify-content: center; }
+.boton--fantasma-peligro { color: var(--danger); }
+.aviso--alerta { background: var(--danger-tint); color: var(--danger); }
+.aviso--alerta .texto-suave { color: var(--danger); }
+@media (prefers-reduced-motion: no-preference) {
+  .grabador__boton--grabando .grabador__circulo { animation: grabador-pulso 1.6s ease-in-out infinite; }
+}
+@keyframes grabador-pulso { 50% { box-shadow: 0 0 0 0.75rem var(--primary-tint); } }
 
 .campo-importante { padding: var(--space-4) var(--space-6); }
 .campo-importante .icono { color: var(--secondary-deep); vertical-align: -0.2em; }
@@ -1333,7 +1388,22 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .detalle { max-inline-size: var(--reading-max); gap: var(--space-8); }
 .volver { justify-self: start; margin-inline-start: calc(-1 * var(--space-2)); }
 .detalle__cabecera { display: grid; gap: var(--space-3); }
-.detalle__contenido { font-size: var(--fs-lead); white-space: pre-line; }
+.detalle__contenido { display: grid; gap: var(--space-4); font-size: var(--fs-lead); white-space: pre-line; }
+
+/* Nota de voz en el detalle: el audio y su versión escrita siempre juntos (HU13 CA02) */
+.nota-voz { display: grid; gap: var(--space-3); margin: 0; padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-alt); white-space: normal; }
+.nota-voz__titulo { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; }
+.nota-voz__audio { inline-size: 100%; min-block-size: var(--touch-min); }
+.nota-voz__texto { display: grid; gap: var(--space-2); justify-items: start; }
+.nota-voz__texto > .campo { justify-self: stretch; }
+.nota-voz__subtitulo { font-family: var(--font-body); font-size: var(--fs-body); font-weight: 700; }
+.nota-voz__transcripcion { font-style: italic; }
+.nota-voz__corregido { font-size: var(--fs-small); }
+
+/* Escuchar la situación (HU43): pausar, seguir, detener y velocidad en el mismo lugar */
+.lectura { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); }
+.lectura__velocidad { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.lectura__velocidad > span { font-weight: 700; }
 .detalle__hilo { display: grid; gap: var(--space-2); }
 
 .hilo { display: grid; margin: var(--space-4) 0 0; padding: 0; list-style: none; }
@@ -1594,6 +1664,81 @@ html[data-contrast="alto"] .columna-acuerdos__cabecera { outline: 1px solid var(
 @keyframes hilo-aparece { from { opacity: 0; translate: 0 0.5rem; } }
 @keyframes hilo-linea { from { scale: 1 0; } }
 
+/* --- Fase 7: búsqueda (HU18), novedades (HU24), corregida (HU16) y ayudas (HU46) --- */
+
+/* Buscador de situaciones: ícono dentro del campo y "Borrar" al lado */
+.buscador { display: block; max-inline-size: var(--reading-max); }
+.buscador__fila { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.buscador__campo { position: relative; flex: 1 1 16rem; display: block; }
+.buscador__campo .icono {
+  position: absolute;
+  inset-inline-start: var(--space-4);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.buscador__campo .entrada { padding-inline-start: calc(var(--space-4) + 1.25rem + var(--space-2)); }
+
+/* Novedad: misma píldora oscura que "Nuevo" en Avisos, con un punto (no solo color) */
+.etiqueta--novedad { background: var(--ink); color: var(--canvas); }
+.etiqueta--novedad::before {
+  content: "";
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.resumen-novedades {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: var(--reading-max);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--success-tint);
+  color: var(--secondary-deep);
+}
+.resumen-novedades--hay { background: var(--surface-alt); color: var(--ink); }
+.resumen-novedades .icono { flex: none; inline-size: 1.5rem; block-size: 1.5rem; }
+
+/* Corregida: marca con fecha y lo que decía antes (HU16 CA02, CA05) */
+.corregida { display: grid; gap: var(--space-1); }
+.corregida__marca { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--fs-small); }
+.corregida__marca .icono { flex: none; inline-size: 1.25rem; block-size: 1.25rem; }
+.corregida__original summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-min);
+  font-weight: 700;
+  color: var(--info);
+  cursor: pointer;
+}
+.corregida__original summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+.corregida__original[open] { padding: var(--space-3) var(--space-4); border-inline-start: 4px solid var(--border-strong); background: var(--surface-alt); border-radius: var(--radius-md); }
+.corregida__original .detalle__datos { margin-block-start: var(--space-2); }
+
+/* "Ocultar ayudas" al lado del indicador de pasos (HU46 CA05) */
+.pasos__fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+html[data-ayudas="ocultas"] .ayuda-paso { display: none; }
+
+/* Guía de "?" en tareas plegables */
+.tareas-ayuda { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
+.tarea-ayuda { border: 2px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.tarea-ayuda summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--touch-min);
+  padding: var(--space-2) var(--space-4);
+  font-weight: 700;
+  cursor: pointer;
+}
+.tarea-ayuda summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-md); }
+.tarea-ayuda[open] summary { border-block-end: 1px solid var(--border); }
+.tarea-ayuda .pasos-ayuda { padding: var(--space-4); }
+
 /* 7. UTILIDADES ============================================================ */
 
 .visualmente-oculto {
@@ -1630,5 +1775,7 @@ html[data-contrast="alto"] .columna-acuerdos__cabecera { outline: 1px solid var(
   .filtro[aria-pressed="true"],
   .camino[aria-pressed="true"] { border: 4px solid Highlight; }
   .hilo__nodo { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+  .grabador__circulo { border: 2px solid ButtonText; }
+  .grabador__nivel span { background: Highlight; }
   .tarjeta-situacion:has(a:focus-visible) { outline-color: Highlight; }
 }

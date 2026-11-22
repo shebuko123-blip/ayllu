@@ -2,6 +2,8 @@
 // - SIT-01 · Lista e historial con filtros (HU17, HU42).
 // - SIT-02 · Registrar en 3 pasos: qué pasó, cuéntelo, revisar y enviar (HU09, HU10, HU15, HU25).
 // - SIT-03 · Detalle con el hilo, revisión, respuesta y cierre (fase 3: HU26, HU29, HU33, HU34).
+// - Voz (fase 6): nota de voz en el paso 2 (HU12), su versión escrita (HU13) y "Escuchar" en el detalle (HU43).
+// - Fase 7: búsqueda por palabra (HU18), novedades desde la última visita (HU24) y SIT-04 · Corregir (HU16).
 
 import {
   leer, integrante, usuarioActivo, usuarioActivoId, situacion, situacionesOrdenadas, estadoGeneral, cambiosDeEstado, ESTADOS_GENERALES,
@@ -9,6 +11,7 @@ import {
   respondio, debeMarcarRevisada, puedeVer, puedeCerrar,
   pendienteDeRespuesta, esImportanteAbierta, puedeCambiarImportante, cambiarImportante, enviarSituacion, sinRespuesta,
   ultimaDecision, opinionPendiente, registrarDecision, puedeDecidir, acuerdoQueAplica, nombreTipo, marcarRevisada, responder, cerrarSituacion, reabrirSituacion,
+  corregirTranscripcion, esNovedad, novedades, marcarVista, puedeCorregir, corregirSituacion,
 } from '../store.js';
 import { refrescar } from '../router.js';
 import {
@@ -16,6 +19,11 @@ import {
   CATEGORIAS, listaNombres, mostrarError, limpiarError, cajaError, confirmar, avisar, anunciar, indicadorPasos,
 } from '../ui.js';
 import { fechaHumana, fechaDelDia, iso } from '../fechas.js';
+import {
+  puedeGrabar, puedeTranscribir, empezarGrabacion, MAX_SEGUNDOS, MIN_SEGUNDOS, duracionTexto, duracionHablada, mensajeErrorMicrofono,
+  puedeLeer, leerEnVoz, enFrases, pausarLectura, seguirLectura, detenerLectura, cambiarVelocidad, velocidadActual,
+  estadoLectura, escucharLectura, VELOCIDADES,
+} from '../voz.js';
 
 const menor = () => leer().familia.menor.nombre;
 const nombre = (id) => integrante(id)?.nombre ?? 'Alguien';
@@ -54,6 +62,11 @@ let filtroActual = 'todas';
 const POR_GRUPO = 10;
 let mostradas = POR_GRUPO;
 
+/** HU24 CA03: lo que la persona todavía no vio. Se quita al abrirla (CA04). */
+function etiquetaNovedad() {
+  return html`<span class="etiqueta etiqueta--novedad" data-hu="HU24">Novedad<span class="visualmente-oculto">: todavía no la abrió</span></span>`;
+}
+
 /** Tarjeta de situación: toda la tarjeta lleva al detalle, pero el enlace es solo el título. */
 export function tarjetaSituacion(s) {
   const autor = integrante(s.autor);
@@ -61,6 +74,7 @@ export function tarjetaSituacion(s) {
     <li>
       <article class="tarjeta-situacion ${s.importante ? 'tarjeta-situacion--importante' : ''}" data-hu="HU17 HU33">
         <div class="tarjeta-situacion__etiquetas">
+          ${esNovedad(s) ? etiquetaNovedad() : ''}
           ${etiquetaCategoria(s.categoria)}
           ${s.importante ? etiquetaImportante() : ''}
           ${pendienteDeRespuesta(s) ? etiquetaPideRespuesta('Pendiente de respuesta') : ''}
@@ -78,7 +92,50 @@ export function tarjetaSituacion(s) {
     </li>`;
 }
 
+// --- Búsqueda por palabra (HU18) ---------------------------------------------------------
+// Busca en el título, el motivo, la descripción, el curso y la versión escrita de la nota de voz,
+// sin distinguir mayúsculas ni tildes (CA02). Se combina con el filtro de estado.
+
+let busqueda = '';   // se recuerda al volver del detalle
+
+const sinTildes = (texto) => String(texto ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function palabrasBuscadas() {
+  return sinTildes(busqueda).split(/\s+/).filter(Boolean);
+}
+
+function coincide(s, palabras) {
+  const texto = sinTildes([s.titulo, s.motivo, s.descripcion, s.curso, s.transcripcion].join(' '));
+  return palabras.every((p) => texto.includes(p));
+}
+
+/** Las situaciones del filtro y la búsqueda. Con búsqueda, de la más reciente a la más antigua (CA03). */
+function listaVisible(filtro) {
+  const palabras = palabrasBuscadas();
+  const lista = situacionesOrdenadas().filter(FILTROS[filtro].cumple);
+  if (!palabras.length) return lista;
+  return lista.filter((s) => coincide(s, palabras)).sort((a, b) => b.creadaEn.localeCompare(a.creadaEn));
+}
+
+function resultadosBusqueda(filtro) {
+  const lista = listaVisible(filtro);
+  const buscado = busqueda.trim();
+  if (!lista.length) {
+    return html`
+      <div class="vacio vacio--simple" data-hu="HU18">
+        <p>No encontramos «${buscado}»${filtro === 'todas' ? '' : ` entre las situaciones «${FILTROS[filtro].nombre}»`}. Pruebe con otra palabra.</p>
+        <button type="button" class="boton boton--secundario" data-accion="limpiar-busqueda">${icono('list')}Ver todas</button>
+      </div>`;
+  }
+  return html`
+    <section class="grupo-situaciones" aria-labelledby="grupo-busqueda" data-hu="HU18">
+      <h2 id="grupo-busqueda" class="grupo-situaciones__titulo">Resultados para «${buscado}», de la más reciente a la más antigua</h2>
+      <ul class="lista-situaciones">${lista.map(tarjetaSituacion)}</ul>
+    </section>`;
+}
+
 function resultados(filtro) {
+  if (palabrasBuscadas().length) return resultadosBusqueda(filtro);
   const lista = situacionesOrdenadas().filter(FILTROS[filtro].cumple);
 
   if (!lista.length) {
@@ -129,13 +186,35 @@ function resultados(filtro) {
 }
 
 function textoResultado(filtro) {
-  const n = situacionesOrdenadas().filter(FILTROS[filtro].cumple).length;
+  const n = listaVisible(filtro).length;
   const cuantas = n === 1 ? '1 situación' : `${n} situaciones`;
+  if (palabrasBuscadas().length) {
+    return n ? `Encontramos ${cuantas} con «${busqueda.trim()}».` : `No encontramos «${busqueda.trim()}». Pruebe con otra palabra.`;
+  }
   return filtro === 'todas' ? `Se muestran todas: ${cuantas}.` : `${FILTROS[filtro].nombre}: ${cuantas}.`;
 }
 
+/** HU24 CA02 y CA05: cuántas novedades hay desde su última visita, o que no hay ninguna. */
+function resumenNovedades() {
+  const n = novedades().length;
+  return html`
+    <p class="resumen-novedades ${n ? 'resumen-novedades--hay' : ''}" data-hu="HU24">
+      ${icono(n ? 'bell' : 'circle-check')}
+      <span>${n
+        ? html`<strong>${n} ${n === 1 ? 'novedad' : 'novedades'}</strong> desde su última visita. ${n === 1 ? 'Está marcada' : 'Están marcadas'} con «Novedad».`
+        : 'No hay novedades desde su última visita.'}</span>
+    </p>`;
+}
+
+function numerosFiltros(contenedor) {
+  for (const b of contenedor.querySelectorAll('.filtro')) {
+    b.querySelector('.filtro__numero').textContent = listaVisible(b.dataset.filtro).length;
+  }
+}
+
+const botonBorrar = () => html`<button type="button" class="boton boton--fantasma" data-accion="limpiar-busqueda">${icono('x')}Borrar<span class="visualmente-oculto"> la búsqueda</span></button>`;
+
 export function vistaSituaciones() {
-  const todas = situacionesOrdenadas();
   if (!FILTROS[filtroActual]) filtroActual = 'todas';
 
   return {
@@ -145,20 +224,71 @@ export function vistaSituaciones() {
       <div class="pantalla" data-hu="HU17">
         ${cabecera('Situaciones', `Todo lo que pasa con ${menor()}, guardado en un solo lugar.`)}
 
-        <!-- HU18 (fase 7): aquí va el buscador por palabra -->
+        ${resumenNovedades()}
+
+        <search class="buscador" data-hu="HU18">
+          <form class="campo" id="form-buscar" novalidate>
+            <label for="buscar">Buscar una situación</label>
+            <p class="campo__ayuda" id="buscar-ayuda">Escriba una palabra, como «fiebre» o «reunión».</p>
+            <div class="buscador__fila">
+              <span class="buscador__campo">
+                ${icono('search')}
+                <input type="search" id="buscar" name="buscar" class="entrada" autocomplete="off" enterkeyhint="search"
+                  aria-describedby="buscar-ayuda" value="${busqueda}">
+              </span>
+              ${busqueda ? botonBorrar() : ''}
+            </div>
+          </form>
+        </search>
 
         <div class="filtros" role="group" aria-label="Mostrar">
           ${Object.entries(FILTROS).map(([clave, f]) => html`
-            <button type="button" class="filtro" data-filtro="${clave}" aria-pressed="${clave === filtroActual}">
+            <button type="button" class="filtro" data-filtro="${clave}" aria-pressed="${String(clave === filtroActual)}">
               ${f.nombre}
-              <span class="filtro__numero">${todas.filter(f.cumple).length}</span>
+              <span class="filtro__numero">${listaVisible(clave).length}</span>
             </button>`)}
         </div>
 
         <div class="resultados" id="resultados">${resultados(filtroActual)}</div>
       </div>`,
     alMontar(contenedor) {
+      const campoBuscar = contenedor.querySelector('#buscar');
+      let esperaAnuncio = null;
+
+      /** Vuelve a pintar los resultados sin tocar el campo: el foco y lo escrito siguen ahí. */
+      const buscarAhora = () => {
+        mostradas = POR_GRUPO;
+        pintar(contenedor.querySelector('#resultados'), resultados(filtroActual));
+        numerosFiltros(contenedor);
+        const fila = contenedor.querySelector('.buscador__fila');
+        const borrar = fila.querySelector('[data-accion="limpiar-busqueda"]');
+        if (busqueda && !borrar) fila.insertAdjacentHTML('beforeend', String(botonBorrar()));
+        if (!busqueda && borrar) borrar.remove();
+        // Se anuncia cuando deja de escribir, no en cada letra (CA04: también cuando no hay resultados)
+        clearTimeout(esperaAnuncio);
+        esperaAnuncio = setTimeout(() => anunciar(textoResultado(filtroActual)), 700);
+      };
+
+      campoBuscar.addEventListener('input', () => {
+        busqueda = campoBuscar.value;
+        buscarAhora();
+      });
+      contenedor.querySelector('#form-buscar').addEventListener('submit', (evento) => {
+        evento.preventDefault();
+        clearTimeout(esperaAnuncio);
+        anunciar(textoResultado(filtroActual));
+      });
+
       contenedor.querySelector('.pantalla').addEventListener('click', (evento) => {
+        if (evento.target.closest('[data-accion="limpiar-busqueda"]')) {
+          busqueda = '';
+          campoBuscar.value = '';
+          filtroActual = 'todas';
+          for (const b of contenedor.querySelectorAll('.filtro')) b.setAttribute('aria-pressed', String(b.dataset.filtro === 'todas'));
+          buscarAhora();
+          campoBuscar.focus();
+          return;
+        }
         if (evento.target.closest('[data-accion="ver-mas"]')) {
           const enlaces = () => [...contenedor.querySelectorAll('.tarjeta-situacion__titulo a')];
           const antes = new Set(enlaces().map((a) => a.getAttribute('href')));
@@ -211,6 +341,7 @@ const MENSAJES = {
   motivo: 'Elija el motivo para que la familia sepa de qué se trata.',
   motivoOtro: 'Escriba el motivo en pocas palabras.',
   titulo: 'Escriba qué pasó para que la familia lo entienda.',
+  nota: 'Grabe su nota de voz o escriba qué pasó, en pocas palabras.',
   fecha: 'Elija el día en que pasó.',
   fechaFutura: 'Ese día todavía no llega. Elija hoy o un día anterior.',
   destinatarios: 'Elija también a la mamá, el papá o quien cuida. Los familiares de apoyo no pueden ser los únicos en recibirla.',
@@ -235,11 +366,17 @@ function nuevoBorrador() {
     enviadaA: destinatariosPorDefecto(),
     autor: usuarioActivoId(),
     tocados: new Set(),
+    modo: 'escribir',      // "escribir" | "voz" (HU12): cambiar de modo no borra nada
+    audio: null,           // { url, duracion } de la nota de voz
+    transcripcion: '',     // versión escrita, editable (HU13)
+    sinTexto: null,        // "fallo" | "no-disponible": por qué no hay versión escrita (HU13 CA05)
+    avisoMicrofono: false, // no se pudo usar el micrófono: se ofrece escribir
   };
 }
 
 function hayAlgoEscrito() {
-  return Boolean(borrador && (borrador.titulo.trim() || borrador.descripcion.trim() || borrador.motivoOtro.trim() || borrador.curso.trim()));
+  return Boolean(borrador && (borrador.titulo.trim() || borrador.descripcion.trim() || borrador.motivoOtro.trim()
+    || borrador.curso.trim() || borrador.audio || grabacion));
 }
 
 // --- Paso 1 · ¿Qué pasó? -------------------------------------------------------------------
@@ -298,38 +435,239 @@ function campoMotivo() {
     </fieldset>`;
 }
 
+// --- Paso 2 · Nota de voz (HU12) y su versión escrita (HU13) ---------------------------------
+
+// La grabación en curso vive fuera del borrador: no se puede copiar ni guardar
+let grabacion = null;          // { detener, cancelar, inicio } mientras graba
+let textoEnVivo = '';          // lo que se va entendiendo mientras habla
+let reproductor = null;        // <audio> para "Escuchar" antes de guardar (CA03)
+
+// Si sale del flujo (otra sección, Atrás del navegador), el micrófono se apaga
+window.addEventListener('hashchange', () => {
+  if (!location.hash.startsWith('#/situaciones/nueva')) cancelarGrabacion();
+  editandoTexto = null;
+});
+
+function caminos() {
+  const voz = puedeGrabar();
+  return html`
+    <div class="caminos" role="group" aria-label="Cómo quiere contarlo">
+      <button type="button" class="camino" id="camino-escribir" data-modo="escribir" aria-pressed="${String(borrador.modo === 'escribir')}">
+        ${icono('pencil')}<span class="camino__nombre">Escribir</span>
+      </button>
+      <button type="button" class="camino" id="camino-voz" data-modo="voz" data-hu="HU12"
+        aria-pressed="${String(borrador.modo === 'voz')}" ${voz ? '' : html`aria-disabled="true" aria-describedby="voz-no-disponible"`}>
+        ${icono('microphone')}<span class="camino__nombre">Grabar nota de voz</span>
+      </button>
+    </div>
+    ${voz ? '' : html`<p class="campo__ayuda aviso-voz" id="voz-no-disponible">${icono('info-circle')} Su navegador no permite grabar notas de voz. Pruebe con Chrome o Edge, o escríbalo.</p>`}
+    ${borrador.avisoMicrofono ? html`
+      <div class="aviso aviso--alerta" id="aviso-microfono" role="alert">${icono('alert-circle')}<div><p>${mensajeErrorMicrofono()}</p><p class="texto-suave">Si quiere usar su voz, revise que el navegador tenga permiso para usar el micrófono.</p></div></div>` : ''}`;
+}
+
+function grabador() {
+  const grabando = Boolean(grabacion);
+  const nota = borrador.audio;
+  return html`
+    <section class="grabador" id="grabador" aria-labelledby="grabador-titulo" data-hu="HU12 HU13">
+      <h3 id="grabador-titulo" class="visualmente-oculto">Nota de voz</h3>
+      ${!nota && !grabando ? html`
+        <p class="campo__ayuda ayuda-paso" id="grabador-ayuda">Toque una vez para empezar y otra vez para terminar, hasta ${duracionHablada(MAX_SEGUNDOS)}. La primera vez, su navegador le pedirá permiso para usar el micrófono: toque «Permitir».</p>` : ''}
+
+      ${grabando ? html`
+        <button type="button" class="grabador__boton grabador__boton--grabando" id="boton-grabar" data-accion="detener-grabacion">
+          <span class="grabador__circulo">${icono('player-stop')}</span>
+          <span class="grabador__texto">Detener</span>
+        </button>
+        <p class="grabador__tiempo">
+          <span class="grabador__punto" aria-hidden="true"></span>
+          Grabando · <span id="grabador-tiempo">${duracionTexto((performance.now() - grabacion.inicio) / 1000)}</span> de ${duracionTexto(MAX_SEGUNDOS)}
+        </p>
+        <div class="grabador__nivel" aria-hidden="true"><span id="grabador-nivel"></span></div>
+        ${puedeTranscribir() ? html`<p class="grabador__vivo" id="grabador-vivo">${textoEnVivo || 'Lo que diga aparecerá aquí por escrito.'}</p>` : ''}`
+      : nota ? html`
+        <p class="grabador__lista">${icono('circle-check')}<span>Nota de voz lista · <span class="visualmente-oculto">${duracionHablada(nota.duracion)}</span><span aria-hidden="true">${duracionTexto(nota.duracion)}</span></span></p>
+        <div class="grupo-botones grabador__acciones">
+          <button type="button" class="boton boton--secundario" id="boton-escuchar-nota" data-accion="escuchar-nota">${icono('player-play')}Escuchar</button>
+          <button type="button" class="boton boton--secundario" id="boton-grabar" data-accion="grabar">${icono('refresh')}Grabar de nuevo</button>
+          <button type="button" class="boton boton--fantasma boton--fantasma-peligro" data-accion="descartar-nota">${icono('trash')}Descartar</button>
+        </div>`
+      : html`
+        <button type="button" class="grabador__boton" id="boton-grabar" data-accion="grabar" aria-describedby="grabador-ayuda">
+          <span class="grabador__circulo">${icono('microphone')}</span>
+          <span class="grabador__texto">Tocar para grabar</span>
+        </button>`}
+      ${cajaError('boton-grabar')}
+
+      ${nota && !grabando ? html`
+        ${borrador.sinTexto ? html`
+          <div class="aviso aviso--info" role="note">${icono('info-circle')}<div><p>${borrador.sinTexto === 'no-disponible'
+            ? 'Su navegador no puede pasar la voz a texto (funciona en Chrome y Edge). Su nota quedó guardada; puede escribirla si quiere.'
+            : 'No pudimos pasar su voz a texto. Su nota quedó guardada; puede escribirla si quiere.'}</p></div></div>` : ''}
+        <div class="campo">
+          <label for="transcripcion">Lo que dijo, por escrito <span class="campo__opcional">(puede corregirlo)</span></label>
+          <p class="campo__ayuda" id="transcripcion-ayuda">${borrador.sinTexto ? 'Si quiere, escriba aquí lo que dice su nota.' : 'Revise que el texto diga lo que usted dijo.'}</p>
+          <textarea id="transcripcion" name="transcripcion" class="entrada entrada--larga" rows="4" maxlength="2000"
+            aria-describedby="transcripcion-ayuda">${borrador.transcripcion}</textarea>
+        </div>` : ''}
+    </section>`;
+}
+
+function mostrarTiempo() {
+  if (!grabacion) return;
+  const tiempo = document.getElementById('grabador-tiempo');
+  if (tiempo) tiempo.textContent = duracionTexto((performance.now() - grabacion.inicio) / 1000);
+}
+
+let reloj = 0;
+
+async function grabar() {
+  detenerReproductor();
+  detenerLectura();
+  try {
+    grabacion = await empezarGrabacion({
+      alNivel: (nivel) => {
+        const barra = document.getElementById('grabador-nivel');
+        if (barra) barra.style.transform = `scaleX(${nivel.toFixed(2)})`;
+      },
+      alTexto: (texto) => {
+        textoEnVivo = texto;
+        const vivo = document.getElementById('grabador-vivo');
+        if (vivo) vivo.textContent = texto;
+      },
+      alTerminar: terminarGrabacion,
+    });
+  } catch {
+    // Sin micrófono o sin permiso: se pasa a escribir, con el foco en "Escribir" (heurística 9)
+    grabacion = null;
+    borrador.modo = 'escribir';
+    borrador.avisoMicrofono = true;
+    refrescar();
+    document.getElementById('camino-escribir')?.focus();
+    anunciar(mensajeErrorMicrofono());
+    return;
+  }
+  textoEnVivo = '';
+  borrador.avisoMicrofono = false;
+  refrescar();
+  document.getElementById('boton-grabar')?.focus();
+  anunciar('Grabando. Cuando termine, toque «Detener».');
+  reloj = setInterval(mostrarTiempo, 500);
+}
+
+function terminarGrabacion({ url, duracion, transcripcion, sinTexto, porTiempo }) {
+  clearInterval(reloj);
+  grabacion = null;
+  if (!borrador) return;
+  if (duracion < MIN_SEGUNDOS) {
+    refrescar();
+    const boton = document.getElementById('boton-grabar');
+    mostrarError(boton, 'La nota quedó muy corta. Grábela de nuevo, por favor.', { anunciarlo: true });
+    boton?.focus();
+    return;
+  }
+  // Grabar de nuevo reemplaza la nota anterior solo cuando la nueva ya está lista (CA04)
+  borrador.audio = { url, duracion };
+  borrador.transcripcion = transcripcion ?? '';
+  borrador.sinTexto = sinTexto;
+  refrescar();
+  document.getElementById('boton-escuchar-nota')?.focus();
+  const inicio = porTiempo ? `Llegó a los ${duracionHablada(MAX_SEGUNDOS)}. ` : '';
+  anunciar(`${inicio}Su nota de voz quedó lista. Puede escucharla, grabarla de nuevo o seguir.`);
+}
+
+function detenerGrabacion() {
+  grabacion?.detener();
+  anunciar('Guardando su nota…');
+}
+
+/** Al salir del flujo o cambiar de pantalla, el micrófono se apaga y no se guarda nada a medias. */
+function cancelarGrabacion() {
+  clearInterval(reloj);
+  grabacion?.cancelar();
+  grabacion = null;
+  detenerReproductor();
+}
+
+function detenerReproductor() {
+  reproductor?.pause();
+  reproductor = null;
+}
+
+function escucharNota(boton) {
+  if (reproductor && !reproductor.paused) {
+    detenerReproductor();
+    pintar(boton, html`${icono('player-play')}Escuchar`);
+    return;
+  }
+  detenerLectura();
+  reproductor = new Audio(borrador.audio.url);
+  reproductor.addEventListener('ended', () => {
+    reproductor = null;
+    const b = document.getElementById('boton-escuchar-nota');
+    if (b) pintar(b, html`${icono('player-play')}Escuchar`);
+  });
+  reproductor.play().catch(() => avisar('No pudimos reproducir la nota en este navegador.', { icono: 'alert-circle' }));
+  pintar(boton, html`${icono('player-pause')}Pausar`);
+}
+
+async function descartarNota() {
+  detenerReproductor();
+  const si = await confirmar({
+    titulo: '¿Descartar la nota de voz?',
+    texto: 'La grabación y su texto se borrarán. Lo demás que escribió se mantiene.',
+    accion: 'Sí, descartar',
+    peligro: true,
+  });
+  if (!si) return;
+  borrador.audio = null;
+  borrador.transcripcion = '';
+  borrador.sinTexto = null;
+  refrescar();
+  document.getElementById('boton-grabar')?.focus();
+  avisar('Listo. Se descartó la nota de voz.', { icono: 'trash' });
+}
+
+/** Si no escribió un título, se usa el comienzo de lo que dijo (HU12 escenario 3: nadie tiene que escribir). */
+function tituloDelBorrador() {
+  const escrito = borrador.titulo.trim();
+  if (escrito || !borrador.audio) return escrito;
+  const primera = enFrases(borrador.transcripcion)[0] ?? '';
+  if (primera) return primera.length > 80 ? `${primera.slice(0, 77).trimEnd()}…` : primera.replace(/[.]$/, '');
+  return `Nota de voz: ${textoMotivo()}`;
+}
+
 function paso2() {
   const destino = listaNombres(borrador.enviadaA.map(nombre)) || 'su familia';
   return html`
     <div class="paso__cuerpo">
       <h2 class="paso__titulo" id="paso-titulo" tabindex="-1">Cuéntelo</h2>
 
-      <div class="caminos" role="group" aria-label="Cómo quiere contarlo">
-        <button type="button" class="camino" aria-pressed="true">
-          ${icono('pencil')}<span class="camino__nombre">Escribir</span>
-        </button>
-        <button type="button" class="camino" aria-disabled="true" aria-describedby="voz-pronto" data-hu="HU12">
-          ${icono('microphone')}<span class="camino__nombre">Grabar nota de voz</span>
-        </button>
-      </div>
-      <p class="campo__ayuda aviso-voz" id="voz-pronto">${icono('info-circle')} Muy pronto podrá contarlo con su voz. Por ahora, escríbalo.</p>
+      ${caminos()}
+
+      ${borrador.modo === 'voz' ? grabador() : ''}
 
       ${campoMotivo()}
 
       <div class="campo">
-        <label for="titulo">¿Qué pasó, en pocas palabras?</label>
-        <p class="campo__ayuda ayuda-paso" id="titulo-ayuda">Por ejemplo: «${menor()} tiene fiebre desde la tarde».</p>
-        <input type="text" id="titulo" name="titulo" class="entrada" maxlength="120" required
+        <label for="titulo">¿Qué pasó, en pocas palabras?${borrador.modo === 'voz' ? html` <span class="campo__opcional">(si quiere)</span>` : ''}</label>
+        <p class="campo__ayuda ayuda-paso" id="titulo-ayuda">${borrador.modo === 'voz'
+          ? 'Si no lo escribe, usaremos el comienzo de su nota de voz.'
+          : `Por ejemplo: «${menor()} tiene fiebre desde la tarde».`}</p>
+        <input type="text" id="titulo" name="titulo" class="entrada" maxlength="120" ${borrador.modo === 'voz' ? '' : 'required'}
           autocomplete="off" aria-describedby="titulo-ayuda" aria-invalid="false" value="${borrador.titulo}">
         ${cajaError('titulo')}
       </div>
 
-      <div class="campo">
-        <label for="descripcion">Cuéntelo con más detalle <span class="campo__opcional">(si quiere)</span></label>
-        <p class="campo__ayuda ayuda-paso" id="descripcion-ayuda">Qué hizo usted, qué necesita saber ${destino} o qué hay que decidir.</p>
-        <textarea id="descripcion" name="descripcion" class="entrada entrada--larga" maxlength="1000" rows="5"
-          aria-describedby="descripcion-ayuda">${borrador.descripcion}</textarea>
-      </div>
+      ${borrador.modo === 'escribir' ? html`
+        <div class="campo">
+          <label for="descripcion">Cuéntelo con más detalle <span class="campo__opcional">(si quiere)</span></label>
+          <p class="campo__ayuda ayuda-paso" id="descripcion-ayuda">Qué hizo usted, qué necesita saber ${destino} o qué hay que decidir.</p>
+          <textarea id="descripcion" name="descripcion" class="entrada entrada--larga" maxlength="1000" rows="5"
+            aria-describedby="descripcion-ayuda">${borrador.descripcion}</textarea>
+        </div>
+        ${borrador.audio ? html`
+          <p class="aviso aviso--info" data-hu="HU12">${icono('microphone')}<span>Su nota de voz (${duracionTexto(borrador.audio.duracion)}) se mantiene. Para escucharla o cambiarla, toque «Grabar nota de voz».</span></p>` : ''}` : ''}
 
       ${borrador.categoria === 'colegio' ? html`
         <div class="campo" data-hu="HU10">
@@ -390,8 +728,11 @@ function paso3() {
         <div class="resumen__fila">
           <dt>Qué pasó</dt>
           <dd>
-            <p class="resumen__titulo">${borrador.titulo}</p>
+            <p class="resumen__titulo">${tituloDelBorrador()}</p>
             ${borrador.descripcion ? html`<p class="resumen__texto">${borrador.descripcion}</p>` : ''}
+            ${borrador.audio ? html`
+              <p class="resumen__texto" data-hu="HU12">${icono('microphone')} Nota de voz · ${duracionTexto(borrador.audio.duracion)}</p>
+              ${borrador.transcripcion.trim() ? html`<p class="resumen__texto">«${borrador.transcripcion.trim()}»</p>` : ''}` : ''}
             <p class="resumen__texto">${fechaDelDia(borrador.fecha)}</p>
           </dd>
           <dd class="resumen__accion"><button type="button" class="boton boton--fantasma" data-ir-paso="2" data-enfocar="titulo">${icono('pencil')}Cambiar<span class="visualmente-oculto"> qué pasó</span></button></dd>
@@ -467,9 +808,15 @@ function validarPaso(form) {
       errores.push(form.querySelector('#motivo-otro'));
       mostrarError(errores.at(-1), MENSAJES.motivoOtro);
     }
-    if (!borrador.titulo.trim()) {
-      errores.push(form.querySelector('#titulo'));
-      mostrarError(errores.at(-1), MENSAJES.titulo);
+    if (!borrador.titulo.trim() && !borrador.audio) {
+      // Con voz basta la nota (HU12 escenario 3); sin ella, hace falta el título
+      if (borrador.modo === 'voz') {
+        errores.push(form.querySelector('#boton-grabar'));
+        mostrarError(errores.at(-1), MENSAJES.nota);
+      } else {
+        errores.push(form.querySelector('#titulo'));
+        mostrarError(errores.at(-1), MENSAJES.titulo);
+      }
     }
     if (!borrador.fecha || borrador.fecha > diaLocal()) {
       errores.push(form.querySelector('#fecha'));
@@ -512,6 +859,7 @@ async function cancelar() {
     });
     if (!salir) return;
   }
+  cancelarGrabacion();
   borrador = null;
   location.hash = '#/situaciones';
 }
@@ -519,8 +867,10 @@ async function cancelar() {
 function enviar() {
   const { id, guardado } = registrarSituacion({
     categoria: borrador.categoria,
-    titulo: borrador.titulo,
+    titulo: tituloDelBorrador(),
     descripcion: borrador.descripcion,
+    audio: borrador.audio,
+    transcripcion: borrador.audio ? borrador.transcripcion : null,
     importante: borrador.importante,
     enviadaA: borrador.enviadaA,
     motivo: textoMotivo(),
@@ -530,10 +880,14 @@ function enviar() {
   });
   const nombres = listaNombres(borrador.enviadaA.map(nombre));
   const varios = borrador.enviadaA.length > 1;
+  const conNota = Boolean(borrador.audio);
+  detenerReproductor();
   borrador = null;
   location.hash = `#/situaciones/${id}`;
   if (guardado) {
     avisar(`Listo. ${nombres} recibirá${varios ? 'n' : ''} la situación y usted verá cuando la ${varios ? 'revisen' : 'revise'}.`);
+  } else if (conNota) {
+    avisar('La nota de voz es muy larga para esta demostración y no se pudo guardar. Pruebe con una más corta.', { icono: 'alert-circle' });
   } else {
     avisar('La situación se envió, pero este navegador no pudo guardarla. Si cierra la página, puede perderse.', { icono: 'alert-circle' });
   }
@@ -554,6 +908,12 @@ export function vistaRegistrar({ query }) {
     borrador.categoria = categoriaPedida;
     borrador.categoriaAplicada = categoriaPedida;
     borrador.paso = 2;
+  }
+
+  // Acceso directo "Contarlo con mi voz" (Inicio): #/situaciones/nueva?modo=voz
+  if (query.get('modo') === 'voz' && !borrador.modoAplicado && puedeGrabar()) {
+    borrador.modo = 'voz';
+    borrador.modoAplicado = true;
   }
 
   const paso = borrador.paso;
@@ -592,6 +952,12 @@ export function vistaRegistrar({ query }) {
 
       form.addEventListener('submit', (evento) => {
         evento.preventDefault();
+        if (grabacion) {
+          // Mientras graba, primero hay que terminar la nota
+          document.getElementById('boton-grabar')?.focus();
+          anunciar('Primero toque «Detener» para terminar la nota de voz.');
+          return;
+        }
         const conError = validarPaso(form);
         if (conError) {
           enfocarControl(conError);
@@ -604,10 +970,27 @@ export function vistaRegistrar({ query }) {
       form.addEventListener('click', (evento) => {
         const boton = evento.target.closest('button');
         if (!boton) return;
-        if (boton.dataset.accion === 'atras') irAPaso(borrador.paso - 1);
+        if (boton.getAttribute('aria-disabled') === 'true') {
+          evento.preventDefault();
+          return;
+        }
+        if (boton.dataset.modo) {
+          // Escribir o grabar: cambiar de modo no borra lo escrito ni la nota (heurística 3)
+          if (grabacion) return;
+          detenerReproductor();
+          borrador.modo = boton.dataset.modo;
+          borrador.avisoMicrofono = false;
+          refrescar();
+          document.getElementById(borrador.modo === 'voz' ? 'boton-grabar' : 'camino-escribir')?.focus();
+          return;
+        }
+        if (boton.dataset.accion === 'grabar') grabar();
+        else if (boton.dataset.accion === 'detener-grabacion') detenerGrabacion();
+        else if (boton.dataset.accion === 'escuchar-nota') escucharNota(boton);
+        else if (boton.dataset.accion === 'descartar-nota') descartarNota();
+        else if (boton.dataset.accion === 'atras') { cancelarGrabacion(); irAPaso(borrador.paso - 1); }
         else if (boton.dataset.accion === 'cancelar') cancelar();
         else if (boton.dataset.irPaso) irAPaso(Number(boton.dataset.irPaso), { enfocar: boton.dataset.enfocar });
-        else if (boton.getAttribute('aria-disabled') === 'true') evento.preventDefault();
       });
 
       // Lo escrito se guarda en el borrador en cada tecla (nada se pierde al cambiar de paso)
@@ -617,6 +1000,7 @@ export function vistaRegistrar({ query }) {
           borrador[campo.name] = campo.value;
           if (campo.value.trim() && campo.getAttribute('aria-invalid') === 'true') limpiarError(campo);
         }
+        if (campo.name === 'transcripcion') borrador.transcripcion = campo.value;
         if (campo.name === 'titulo' || campo.name === 'descripcion') {
           borrador[campo.name] = campo.value;
           borrador.tocados.add(campo.name);
@@ -653,7 +1037,7 @@ export function vistaRegistrar({ query }) {
 
       // Validar al salir del campo, no mientras se escribe (heurística 5)
       form.querySelector('#titulo')?.addEventListener('blur', (evento) => {
-        if (borrador.tocados.has('titulo') && !evento.target.value.trim()) {
+        if (borrador.modo === 'escribir' && borrador.tocados.has('titulo') && !evento.target.value.trim()) {
           mostrarError(evento.target, MENSAJES.titulo, { anunciarlo: true });
         }
       });
@@ -665,8 +1049,16 @@ export function vistaRegistrar({ query }) {
 // SIT-03 · Detalle de situación con el hilo (versión base)
 // ==========================================================================================
 
+const NOMBRE_CAMPO = { titulo: 'el título', motivo: 'el motivo', descripcion: 'la descripción', curso: 'el curso o actividad', fecha: 'el día en que pasó' };
+
+/** "titulo,descripcion" → "el título y la descripción" (HU16 CA03). */
+function queCorrigio(que) {
+  const campos = String(que ?? '').split(',').filter((c) => NOMBRE_CAMPO[c]);
+  return campos.length ? listaNombres(campos.map((c) => NOMBRE_CAMPO[c])) : 'la situación';
+}
+
 /** Qué dice cada evento del hilo: quién, qué y (aparte) cuándo. */
-function textoEvento(e, s) {
+export function textoEvento(e, s) {
   const quien = nombre(e.autor);
   switch (e.tipo) {
     case 'registrada': return `Registrada por ${quien}`;
@@ -675,7 +1067,7 @@ function textoEvento(e, s) {
     case 'respuesta': return `${quien} respondió`;
     case 'decision': return `${quien} registró una decisión${e.pideOpinion ? ' y pidió opinión' : ''}`;
     case 'cerrada': return `${quien} la cerró`;
-    case 'corregida': return `${quien} la corrigió`;
+    case 'corregida': return e.que === 'transcripcion' ? `${quien} corrigió el texto de la nota de voz` : `${quien} corrigió ${queCorrigio(e.que)}`;
     case 'importante': return e.marca ? `${quien} la marcó como importante` : `${quien} le quitó la marca de importante`;
     case 'reabierta': return `${quien} la volvió a abrir`;
     default: return quien;
@@ -919,8 +1311,17 @@ function accionesEnvio(s, yo) {
 }
 
 async function alAccionar(evento, pintada) {
-  const boton = evento.target.closest('[data-accion]');
+  const boton = evento.target.closest('[data-accion], [data-velocidad]');
   if (!boton) return;
+  if (alAccionarLectura(boton, pintada)) return;
+
+  if (boton.dataset.accion === 'corregir-texto' || boton.dataset.accion === 'cancelar-texto') {
+    editandoTexto = boton.dataset.accion === 'corregir-texto' ? pintada.id : null;
+    if (!editandoTexto) delete borradoresTexto[pintada.id];
+    refrescar();
+    document.getElementById(editandoTexto ? 'texto-nota-campo' : 'boton-corregir-texto')?.focus();
+    return;
+  }
   // Otra pestaña pudo cambiarla después de pintar: se decide con lo que está guardado ahora
   const s = situacion(pintada.id) ?? pintada;
 
@@ -1035,6 +1436,34 @@ function montarDecision(contenedor, s) {
   });
 }
 
+// --- Corregida (HU16 CA02, CA03, CA05) -------------------------------------------------------
+
+const ETIQUETA_CAMPO = { titulo: 'Qué pasó', motivo: 'Motivo', descripcion: 'Detalle', curso: 'Curso o actividad', fecha: 'Día en que pasó' };
+
+function valorCampo(campo, valor) {
+  if (!valor) return campo === 'descripcion' ? 'No tenía detalle.' : 'Vacío.';
+  return campo === 'fecha' ? fechaDelDia(valor) : valor;
+}
+
+/** Marca "Corregida por Rosa · hoy, 5:02 p. m." y, debajo, lo que decía antes de corregirla. */
+function marcaCorregida(s) {
+  if (!s.corregidaEn) return '';
+  const ultima = [...s.eventos].reverse().find((e) => e.tipo === 'corregida' && e.que !== 'transcripcion');
+  const cambiados = s.original ? Object.keys(ETIQUETA_CAMPO).filter((c) => (s.original[c] ?? '') !== (s[c] ?? '')) : [];
+  return html`
+    <div class="corregida" data-hu="HU16">
+      <p class="corregida__marca">${icono('pencil')}<span>Corregida${ultima ? ` por ${s.autor === usuarioActivoId() ? 'usted' : nombre(ultima.autor)}` : ''} · <time datetime="${iso(s.corregidaEn)}">${fechaHumana(s.corregidaEn)}</time></span></p>
+      ${cambiados.length ? html`
+        <details class="corregida__original">
+          <summary>Ver lo que decía antes</summary>
+          <p class="texto-suave">Así se registró la primera vez:</p>
+          <dl class="detalle__datos">
+            ${cambiados.map((c) => html`<div><dt>${ETIQUETA_CAMPO[c]}:</dt><dd>${valorCampo(c, s.original[c])}</dd></div>`)}
+          </dl>
+        </details>` : ''}
+    </div>`;
+}
+
 /** Motivo, curso y día en que pasó (HU09 CA01, HU10 CA01). */
 function datosSituacion(s) {
   if (!s.motivo && !s.fecha) return '';
@@ -1044,6 +1473,150 @@ function datosSituacion(s) {
       ${s.curso ? html`<div><dt>Curso o actividad:</dt><dd>${s.curso}</dd></div>` : ''}
       ${s.fecha ? html`<div><dt>Pasó:</dt><dd>${fechaDelDia(s.fecha)}</dd></div>` : ''}
     </dl>`;
+}
+
+// --- Nota de voz en el detalle (HU12 CA05, HU13 CA02–CA03) ----------------------------------
+
+let editandoTexto = null;   // id de la situación cuyo texto se está corrigiendo
+const borradoresTexto = {};
+
+function notaDeVoz(s, yo) {
+  const autor = nombre(s.autor);
+  const editando = editandoTexto === s.id;
+  const puedeCorregir = s.estado !== 'cerrada' && puedeVer(s, yo);
+  const corregido = [...s.eventos].reverse().find((e) => e.tipo === 'corregida' && e.que === 'transcripcion');
+  return html`
+    <figure class="nota-voz" data-hu="HU12 HU13">
+      <figcaption class="nota-voz__titulo">${icono('microphone')}<span>Nota de voz de ${autor} · <span aria-hidden="true">${duracionTexto(s.audio.duracion)}</span><span class="visualmente-oculto">${duracionHablada(s.audio.duracion)}</span></span></figcaption>
+      <audio class="nota-voz__audio" controls preload="metadata" src="${s.audio.url}" aria-details="texto-nota"></audio>
+      <div class="nota-voz__texto" id="texto-nota">
+        <h3 class="nota-voz__subtitulo">Lo que dice la nota</h3>
+        ${editando ? html`
+          <form class="campo" id="form-texto-nota" novalidate>
+            <label for="texto-nota-campo">Corrija el texto para que diga lo que se escucha</label>
+            <textarea id="texto-nota-campo" class="entrada entrada--larga" rows="4" maxlength="2000">${borradoresTexto[s.id] ?? s.transcripcion ?? ''}</textarea>
+            <div class="grupo-botones">
+              <button type="submit" class="boton boton--secundario">${icono('check')}Guardar el texto</button>
+              <button type="button" class="boton boton--fantasma" data-accion="cancelar-texto">${icono('x')}Cancelar</button>
+            </div>
+          </form>`
+        : html`
+          ${s.transcripcion
+            ? html`<p class="nota-voz__transcripcion">${s.transcripcion}</p>`
+            : html`<p class="texto-suave">No pudimos pasar esta nota a texto. La nota se guardó completa: puede escucharla arriba.</p>`}
+          ${corregido ? html`<p class="texto-suave nota-voz__corregido">Texto corregido por ${nombre(corregido.autor)} · <time datetime="${iso(corregido.fecha)}">${fechaHumana(corregido.fecha)}</time></p>` : ''}
+          ${puedeCorregir ? html`
+            <button type="button" class="boton boton--fantasma" id="boton-corregir-texto" data-accion="corregir-texto">
+              ${icono('pencil')}${s.transcripcion ? 'Corregir el texto' : 'Escribir lo que dice'}
+            </button>` : ''}`}
+      </div>
+    </figure>`;
+}
+
+function montarTextoNota(contenedor, s) {
+  const form = contenedor.querySelector('#form-texto-nota');
+  if (!form) return;
+  const campo = form.querySelector('#texto-nota-campo');
+  campo.addEventListener('input', () => { borradoresTexto[s.id] = campo.value; });
+  form.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const si = await confirmar({
+      titulo: '¿Guardar el texto corregido?',
+      texto: 'La familia verá el texto nuevo junto a la nota de voz. La nota no cambia.',
+      accion: 'Sí, guardar',
+      iconoAccion: 'check',
+    });
+    if (!si) return;
+    const texto = campo.value;
+    editandoTexto = null;
+    delete borradoresTexto[s.id];
+    corregirTranscripcion(s.id, texto);
+    refrescar();
+    document.getElementById('boton-corregir-texto')?.focus();
+    avisar('Listo. El texto de la nota quedó corregido.', { icono: 'pencil' });
+  });
+}
+
+// --- Escuchar la situación (HU43) ------------------------------------------------------------
+
+/** Lo que se lee: la situación, lo que contó, la nota escrita y todo el hilo con los comentarios (CA04). */
+function frasesDeSituacion(s) {
+  const frases = [
+    `${CATEGORIAS[s.categoria]?.nombre ?? ''}.${s.importante ? ' Importante.' : ''}`,
+    `${s.titulo}.`,
+    `Registrada por ${nombre(s.autor)}, ${fechaHumana(s.creadaEn)}.`,
+    s.motivo ? `Motivo: ${s.motivo}.` : '',
+    s.curso ? `Curso o actividad: ${s.curso}.` : '',
+    s.fecha ? `Pasó ${fechaDelDia(s.fecha)}.` : '',
+    `Estado: ${ESTADOS_GENERALES[estadoGeneral(s)]}.`,
+    ...enFrases(s.descripcion),
+    s.audio ? (s.transcripcion ? 'La nota de voz dice:' : 'Tiene una nota de voz sin texto.') : '',
+    ...enFrases(s.audio ? s.transcripcion : ''),
+    'El hilo.',
+  ];
+  for (const e of [...s.eventos].sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    frases.push(`${textoEvento(e, s)}, ${fechaHumana(e.fecha)}.`);
+    frases.push(...enFrases(e.texto));
+  }
+  for (const falta of pendientes(s, usuarioActivoId())) frases.push(`Falta: ${falta}.`);
+  return frases.filter((f) => f && f !== '.');
+}
+
+function barraLectura(s) {
+  if (!puedeLeer()) {
+    return html`<p class="campo__ayuda lectura" id="lectura" data-hu="HU43">${icono('volume')} Su navegador no puede leer en voz alta. Pruebe con Chrome o Edge.</p>`;
+  }
+  const estado = estadoLectura(`situacion:${s.id}`);
+  const velocidad = velocidadActual();
+  return html`
+    <section class="lectura" id="lectura" aria-label="Escuchar en voz alta" data-hu="HU43">
+      <div class="grupo-botones">
+        ${estado === 'detenido'
+          ? html`<button type="button" class="boton boton--secundario" id="boton-lectura" data-accion="escuchar">${icono('volume')}Escuchar esta situación</button>`
+          : html`
+            ${estado === 'leyendo'
+              ? html`<button type="button" class="boton boton--secundario" id="boton-lectura" data-accion="pausar-lectura">${icono('player-pause')}Pausar</button>`
+              : html`<button type="button" class="boton boton--secundario" id="boton-lectura" data-accion="seguir-lectura">${icono('player-play')}Seguir</button>`}
+            <button type="button" class="boton boton--fantasma" data-accion="detener-lectura">${icono('player-stop')}Detener</button>`}
+      </div>
+      <div class="lectura__velocidad" role="group" aria-labelledby="velocidad-titulo">
+        <span id="velocidad-titulo">Velocidad:</span>
+        ${Object.entries(VELOCIDADES).map(([clave, v]) => html`
+          <button type="button" class="filtro" data-velocidad="${clave}" aria-pressed="${String(clave === velocidad)}">${v.nombre}</button>`)}
+      </div>
+    </section>`;
+}
+
+function pintarLectura(s) {
+  const barra = document.getElementById('lectura');
+  if (!barra) return;
+  const conFoco = barra.contains(document.activeElement) ? document.activeElement : null;
+  const velocidadEnfocada = conFoco?.dataset.velocidad;
+  const tenia = conFoco ? true : false;
+  barra.outerHTML = String(barraLectura(s));
+  // El foco sigue en la barra después de cambiar los botones
+  if (tenia) {
+    (velocidadEnfocada
+      ? document.querySelector(`#lectura [data-velocidad="${velocidadEnfocada}"]`)
+      : document.getElementById('boton-lectura'))?.focus();
+  }
+}
+
+function alAccionarLectura(boton, s) {
+  const duenio = `situacion:${s.id}`;
+  const alCambiar = () => pintarLectura(situacion(s.id) ?? s);
+  if (boton.dataset.velocidad) {
+    cambiarVelocidad(boton.dataset.velocidad);
+    pintarLectura(s);
+    return true;
+  }
+  switch (boton.dataset.accion) {
+    case 'escuchar': leerEnVoz(duenio, frasesDeSituacion(situacion(s.id) ?? s), { alCambiar }); return true;
+    case 'pausar-lectura': pausarLectura(); return true;
+    case 'seguir-lectura': seguirLectura(); return true;
+    case 'detener-lectura': detenerLectura(); return true;
+    default: return false;
+  }
 }
 
 export function vistaDetalle({ params }) {
@@ -1096,11 +1669,17 @@ export function vistaDetalle({ params }) {
             <span>Registrada por ${s.autor === yo.id ? 'usted' : autor?.nombre} · <time datetime="${iso(s.creadaEn)}">${fechaHumana(s.creadaEn)}</time></span>
           </p>
           ${estados(s)}
+          ${marcaCorregida(s)}
+          ${puedeCorregir(s, yo) ? html`
+            <p><a class="boton boton--fantasma" href="#/situaciones/${s.id}/editar" data-hu="HU16">${icono('pencil')}Corregir situación</a></p>` : ''}
         </header>
 
-        ${s.descripcion ? html`
+        ${barraLectura(s)}
+
+        ${s.descripcion || s.audio ? html`
           <section class="detalle__contenido" aria-label="Lo que contó ${autor?.nombre}">
-            <p>${s.descripcion}</p>
+            ${s.descripcion ? html`<p>${s.descripcion}</p>` : ''}
+            ${s.audio ? notaDeVoz(s, yo) : ''}
           </section>` : ''}
 
         ${s.estado !== 'cerrada' ? cajaAcuerdo(s) : ''}
@@ -1116,11 +1695,18 @@ export function vistaDetalle({ params }) {
       </article>`,
 
     alMontar(contenedor) {
-      // HU29: al abrirla por primera vez, quien la escribió verá "Jorge la vio" (en vivo, en su pestaña)
-      if (debeMarcarRevisada(s, yo.id)) setTimeout(() => marcarRevisada(s.id, yo.id), 0);
+      // HU29: al abrirla por primera vez, quien la escribió verá "Jorge la vio" (en vivo, en su pestaña).
+      // HU24 CA04: al abrirla deja de ser novedad para quien mira.
+      setTimeout(() => {
+        if (debeMarcarRevisada(s, yo.id)) marcarRevisada(s.id, yo.id);
+        marcarVista(s.id, yo.id);
+      }, 0);
 
       contenedor.querySelector('.detalle').addEventListener('click', (evento) => alAccionar(evento, s));
 
+      // HU43: si se estaba leyendo y la pantalla se volvió a pintar, la barra sigue al día
+      escucharLectura(`situacion:${s.id}`, () => pintarLectura(situacion(s.id) ?? s));
+      montarTextoNota(contenedor, s);
       montarDecision(contenedor, s);
 
       const form = contenedor.querySelector('#form-responder');
@@ -1148,6 +1734,201 @@ export function vistaDetalle({ params }) {
         responder(s.id, texto);
         document.getElementById('ultimo-evento')?.focus();
         avisar(`Listo. ${nombre(s.autor)} verá su ${que} en el hilo.`);
+      });
+    },
+  };
+}
+
+// ==========================================================================================
+// SIT-04 · Corregir situación (HU16)
+// ==========================================================================================
+// Solo quien la registró y mientras siga abierta (CA01, CA04). Lo que decía antes queda
+// guardado (CA05) y la familia lo ve en el hilo y en sus avisos (CA03).
+
+// Lo escrito sobrevive si la pantalla se vuelve a pintar (por ejemplo, un cambio en otra pestaña)
+const borradoresCorreccion = {};
+
+const MENSAJES_CORREGIR = {
+  motivo: 'Escriba el motivo en pocas palabras.',
+  titulo: 'Escriba qué pasó para que la familia lo entienda.',
+  fecha: 'Elija el día en que pasó.',
+  fechaFutura: 'Ese día todavía no llega. Elija hoy o un día anterior.',
+};
+
+function datosActuales(s) {
+  return { titulo: s.titulo ?? '', motivo: s.motivo ?? '', descripcion: s.descripcion ?? '', curso: s.curso ?? '', fecha: s.fecha ?? '' };
+}
+
+function hayCambios(s, b) {
+  const actual = datosActuales(s);
+  return Object.keys(actual).some((c) => (b[c] ?? '').trim() !== actual[c]);
+}
+
+function pantallaSinCorregir(s, yo) {
+  const cerrada = s.estado === 'cerrada';
+  return {
+    titulo: 'No se puede corregir',
+    seccion: 'situaciones',
+    contenido: html`
+      <div class="pantalla" data-hu="HU16">
+        ${cabecera(
+          cerrada ? 'Esta situación está atendida' : 'Solo quien la registró puede corregirla',
+          cerrada
+            ? `Ya no se puede corregir.${puedeCerrar(yo) ? ' Si hace falta cambiar algo, vuelva a abrirla desde la situación.' : ''}`
+            : `Si ve un dato equivocado, avísele a ${nombre(s.autor)} respondiendo en la situación.`,
+        )}
+        <p><a class="boton boton--secundario" href="#/situaciones/${s.id}">${icono('arrow-left')}Volver a la situación</a></p>
+      </div>`,
+  };
+}
+
+export function vistaCorregir({ params }) {
+  const s = situacion(params.id);
+  const yo = usuarioActivo();
+  if (!s || !puedeVer(s, yo)) return vistaDetalle({ params });   // "No encontramos" o "reservada"
+  if (!puedeCorregir(s, yo)) {
+    delete borradoresCorreccion[s.id];
+    return pantallaSinCorregir(s, yo);
+  }
+
+  const b = borradoresCorreccion[s.id] ??= datosActuales(s);
+  const destino = listaNombres(s.enviadaA.map(nombre)) || 'Su familia';
+
+  return {
+    titulo: `Corregir: ${s.titulo}`,
+    seccion: 'situaciones',
+    contenido: html`
+      <div class="pantalla pantalla--flujo" data-hu="HU16">
+        <p><a class="boton boton--fantasma volver" href="#/situaciones/${s.id}">${icono('arrow-left')}Volver a la situación</a></p>
+        <div class="pantalla__cabecera">
+          <h1>Corregir situación</h1>
+          <p>Cambie solo lo que está equivocado. Lo que decía antes queda guardado y ${destino} verá que la corrigió.</p>
+        </div>
+
+        <form class="flujo" id="form-corregir" novalidate>
+          <div class="paso__cuerpo">
+            <p class="estados">${etiquetaCategoria(s.categoria)}</p>
+
+            <div class="campo">
+              <label for="corregir-motivo">Motivo</label>
+              <input type="text" id="corregir-motivo" name="motivo" class="entrada" maxlength="60" autocomplete="off"
+                required aria-invalid="false" value="${b.motivo}">
+              ${cajaError('corregir-motivo')}
+            </div>
+
+            <div class="campo">
+              <label for="corregir-titulo">¿Qué pasó, en pocas palabras?</label>
+              <input type="text" id="corregir-titulo" name="titulo" class="entrada" maxlength="120" autocomplete="off"
+                required aria-invalid="false" value="${b.titulo}">
+              ${cajaError('corregir-titulo')}
+            </div>
+
+            <div class="campo">
+              <label for="corregir-descripcion">Cuéntelo con más detalle <span class="campo__opcional">(si quiere)</span></label>
+              <textarea id="corregir-descripcion" name="descripcion" class="entrada entrada--larga" maxlength="1000" rows="5">${b.descripcion}</textarea>
+            </div>
+
+            ${s.categoria === 'colegio' ? html`
+              <div class="campo">
+                <label for="corregir-curso">Curso o actividad <span class="campo__opcional">(si quiere)</span></label>
+                <input type="text" id="corregir-curso" name="curso" class="entrada" maxlength="80" autocomplete="off" value="${b.curso}">
+              </div>` : ''}
+
+            <div class="campo campo--corto">
+              <label for="corregir-fecha">¿Qué día pasó?</label>
+              <input type="date" id="corregir-fecha" name="fecha" class="entrada" required aria-invalid="false"
+                max="${diaLocal()}" value="${b.fecha}">
+              ${cajaError('corregir-fecha')}
+            </div>
+
+            ${s.audio ? html`
+              <p class="aviso aviso--info">${icono('microphone')}<span>La nota de voz no cambia. Si su texto está mal, corríjalo desde la situación con «Corregir el texto».</span></p>` : ''}
+          </div>
+
+          <div class="flujo__acciones">
+            <div class="flujo__secundarias">
+              <button type="button" class="boton boton--fantasma" data-accion="cancelar">${icono('x')}Cancelar</button>
+            </div>
+            <button type="submit" class="boton boton--primario">${icono('check')}Guardar corrección</button>
+          </div>
+        </form>
+      </div>`,
+
+    alMontar(contenedor) {
+      const form = contenedor.querySelector('#form-corregir');
+      const campo = (nombreCampo) => form.elements[nombreCampo];
+
+      /** Devuelve el primer campo con error (o null) y muestra todos los errores. */
+      const validar = (soloCampo = null) => {
+        const errores = [];
+        const revisar = (nombreCampo, mensaje) => {
+          if (soloCampo && soloCampo !== nombreCampo) return;
+          const control = campo(nombreCampo);
+          if (mensaje) {
+            mostrarError(control, mensaje, { anunciarlo: Boolean(soloCampo) });
+            errores.push(control);
+          } else {
+            limpiarError(control);
+          }
+        };
+        revisar('motivo', b.motivo.trim() ? null : MENSAJES_CORREGIR.motivo);
+        revisar('titulo', b.titulo.trim() ? null : MENSAJES_CORREGIR.titulo);
+        revisar('fecha', !b.fecha ? MENSAJES_CORREGIR.fecha : b.fecha > diaLocal() ? MENSAJES_CORREGIR.fechaFutura : null);
+        return errores[0] ?? null;
+      };
+
+      form.addEventListener('input', (evento) => {
+        const { name, value } = evento.target;
+        if (!(name in b)) return;
+        b[name] = value;
+        // Mientras escribe no aparecen errores nuevos, pero uno ya mostrado se quita al corregirlo
+        if (evento.target.getAttribute('aria-invalid') === 'true') validar(name);
+      });
+      // Validar al salir del campo, no mientras se escribe (heurística 5)
+      form.addEventListener('focusout', (evento) => {
+        const { name } = evento.target;
+        if (name === 'motivo' || name === 'titulo' || name === 'fecha') validar(name);
+      });
+
+      form.addEventListener('click', async (evento) => {
+        if (!evento.target.closest('[data-accion="cancelar"]')) return;
+        if (hayCambios(s, b)) {
+          const salir = await confirmar({
+            titulo: '¿Salir sin guardar?',
+            texto: 'Los cambios que hizo no se guardarán. La situación queda como estaba.',
+            accion: 'Sí, salir sin guardar',
+            peligro: true,
+          });
+          if (!salir) return;
+        }
+        delete borradoresCorreccion[s.id];
+        location.hash = `#/situaciones/${s.id}`;
+      });
+
+      form.addEventListener('submit', async (evento) => {
+        evento.preventDefault();
+        const conError = validar();
+        if (conError) {
+          conError.focus();
+          return;
+        }
+        if (!hayCambios(s, b)) {
+          avisar('No cambió nada. La situación sigue igual.', { icono: 'info-circle' });
+          return;
+        }
+        const si = await confirmar({
+          titulo: '¿Guardar la corrección?',
+          texto: `${destino} verá que usted la corrigió. Lo que decía antes queda guardado y se puede consultar.`,
+          accion: 'Sí, guardar',
+          iconoAccion: 'check',
+        });
+        if (!si) return;
+        const cambiados = corregirSituacion(s.id, b, yo.id);
+        delete borradoresCorreccion[s.id];
+        location.hash = `#/situaciones/${s.id}`;
+        avisar(cambiados.length
+          ? `Listo. La situación quedó corregida y ${destino === 'Su familia' ? 'su familia' : destino} verá el cambio.`
+          : 'Esta situación ya no se puede corregir.', { icono: 'pencil' });
       });
     },
   };

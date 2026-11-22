@@ -1,12 +1,14 @@
 // AYLLU · Inicio: ¿qué necesita mi atención hoy? Cambia según el rol.
 // Padre o madre → "Esperan su respuesta" (HU38).
 // Abuela o abuelo → "Sin respuesta todavía" (HU30), recientes (HU17) y accesos rápidos.
-// Pendiente: las novedades del padre (fase 7, HU24).
+// Padre o madre → también "Novedades desde su última visita" (HU24).
 
-import { leer, usuarioActivo, esCuidador, integrante, pendientesDe, situacionesOrdenadas, sinRespuesta } from '../store.js';
-import { html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, etiquetasRevision, CATEGORIAS, listaNombres } from '../ui.js';
+import { leer, usuarioActivo, esCuidador, integrante, pendientesDe, situacionesOrdenadas, sinRespuesta, novedades } from '../store.js';
+import {
+  html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, etiquetasRevision, CATEGORIAS, listaNombres, ICONO_AVISO,
+} from '../ui.js';
 import { saludo, fechaHumana, hace } from '../fechas.js';
-import { tarjetaSituacion } from './situaciones.js';
+import { tarjetaSituacion, textoEvento } from './situaciones.js';
 
 /** Última novedad de otra persona: "Jorge respondió sobre «Mía tiene fiebre…»". */
 function ultimaNovedad(personaId) {
@@ -124,6 +126,38 @@ function esperanSuRespuesta(persona) {
     </section>`;
 }
 
+// --- Padre o madre: Novedades desde su última visita (HU24) -------------------------------------
+
+function novedadesDesdeVisita(persona) {
+  const lista = novedades(persona.id);
+  return html`
+    <section class="tarjeta bloque" aria-labelledby="titulo-novedades" data-hu="HU24">
+      <div class="bloque__cabecera">
+        <h2 id="titulo-novedades">Novedades desde su última visita</h2>
+        ${lista.length ? html`<span class="etiqueta etiqueta--novedad">${lista.length} ${lista.length === 1 ? 'novedad' : 'novedades'}</span>` : ''}
+      </div>
+      ${lista.length ? html`
+        <p class="texto-suave">Lo que hizo la familia y usted todavía no abrió. Al abrir una, deja de ser novedad.</p>
+        <ul class="lista-pendientes">
+          ${lista.map(({ situacion: s, evento }) => html`
+            <li class="pendiente">
+              <div class="grupo-etiquetas">
+                ${etiquetaCategoria(s.categoria)}
+                ${s.importante ? etiquetaImportante() : ''}
+              </div>
+              <h3 class="pendiente__titulo"><a href="#/situaciones/${s.id}">${s.titulo}</a></h3>
+              <p class="pendiente__meta">${icono(ICONO_AVISO[evento.tipo] ?? 'pencil')}
+                ${textoEvento(evento, s)}
+                · <time datetime="${evento.fecha}">${fechaHumana(evento.fecha)}</time></p>
+            </li>`)}
+        </ul>` : html`
+        <div class="al-dia">
+          ${icono('circle-check')}
+          <p>No hay novedades desde su última visita.</p>
+        </div>`}
+    </section>`;
+}
+
 // --- Abuela o abuelo: Sin respuesta todavía (HU30, regla D8) -----------------------------------
 
 function sinRespuestaTodavia(persona) {
@@ -193,6 +227,12 @@ function accesosRapidos() {
               <span>${a.texto}</span>
             </a>
           </li>`)}
+        <li data-hu="HU12">
+          <a class="acceso acceso--voz" href="#/situaciones/nueva?modo=voz">
+            <span class="opcion-categoria__icono">${icono('microphone')}</span>
+            <span>Contarlo con mi voz</span>
+          </a>
+        </li>
       </ul>
     </section>`;
 }
@@ -210,7 +250,7 @@ export function vistaInicio() {
           <div class="bloque bloque--espacioso">
             ${cuidador
               ? html`${sinRespuestaTodavia(persona)}${situacionesRecientes()}${accesosRapidos()}`
-              : esperanSuRespuesta(persona)}
+              : html`${esperanSuRespuesta(persona)}${novedadesDesdeVisita(persona)}`}
           </div>
           ${lateralFamilia()}
         </div>
