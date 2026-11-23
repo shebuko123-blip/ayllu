@@ -171,7 +171,10 @@ function resultados(filtro) {
     { titulo: todasImportantes.length ? 'Las demás' : 'De la más reciente a la más antigua', items: todasDemas.slice(0, mostradas), hu: 'HU17' },
   ].filter((g) => g.items.length);
   const visibles = grupos.flatMap((g) => g.items);
-  const faltan = Math.max(todasImportantes.length, todasDemas.length) - mostradas;
+  // Cuántas se agregan con "Ver más": hasta 10 de cada grupo, y nunca un número negativo
+  // (antes, si quedaban menos de 10, el botón seguía visible con "Ver -5 más", "Ver -15 más"…)
+  const quedan = (grupo) => Math.min(POR_GRUPO, Math.max(0, grupo.length - mostradas));
+  const faltan = quedan(todasImportantes) + quedan(todasDemas);
 
   return html`
     ${grupos.map((g, i) => html`
@@ -181,7 +184,7 @@ function resultados(filtro) {
       </section>`)}
     <div class="ver-mas" data-hu="HU17">
       <p class="texto-suave">Se ${visibles.length === 1 ? 'muestra' : 'muestran'} ${visibles.length} de ${lista.length}.</p>
-      ${faltan ? html`<button type="button" class="boton boton--secundario" data-accion="ver-mas">${icono('plus')}Ver ${Math.min(POR_GRUPO, faltan)} más</button>` : ''}
+      ${faltan > 0 ? html`<button type="button" class="boton boton--secundario" data-accion="ver-mas">${icono('plus')}Ver ${faltan} más</button>` : ''}
     </div>`;
 }
 
