@@ -459,7 +459,7 @@ main:focus { outline: none; }
 
   .seccion {
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-end;   /* todas las etiquetas a la misma altura, también "Registrar" */
     gap: var(--space-1);
     inline-size: 100%;
     min-block-size: var(--bar-h);
@@ -537,9 +537,21 @@ main:focus { outline: none; }
   .secciones__lista {
     grid-template-columns: repeat(5, max-content);
     justify-content: space-between;
-    padding-inline: 4px;   /* en px: con letra grande el margen no debe robar espacio a las etiquetas */
+    /* El mismo margen que el contenido cuando cabe (desde ~390 px); en pantallas más angostas
+       se achica hasta 4 px para que las 5 etiquetas sigan en una línea */
+    padding-inline: clamp(4px, (100% - 352px) / 2, var(--gutter));
   }
   .seccion, .registrar-inferior { padding-inline: 2px; min-inline-size: 48px; }
+  /* Sección activa: píldora molle detrás del ícono y etiqueta en verde, dentro de su espacio
+     (un fondo de celda completa quedaba pegado a la etiqueta y al borde de la pantalla) */
+  /* Etiquetas en peso normal (la activa en negrita): ocupan menos y dejan aire entre una y otra */
+  .seccion, .registrar-inferior { font-weight: 400; }
+  .seccion[aria-current="page"] { background: transparent; border-block-start-color: transparent; color: var(--secondary-deep); font-weight: 700; }
+  .seccion .icono { box-sizing: content-box; padding: 2px 10px; border-radius: var(--radius-pill); }
+  .seccion[aria-current="page"] .icono { background: var(--secondary-tint); }
+  html[data-contrast="alto"] .seccion[aria-current="page"] .icono { outline: 2px solid var(--secondary-deep); }
+  .seccion:hover { background: transparent; }
+  .seccion:hover .icono { background: var(--surface-alt); }
 }
 
 /* Teléfonos muy angostos (< 360 px): única excepción al mínimo de 16 px, para que
@@ -560,7 +572,7 @@ main:focus { outline: none; }
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .logo { padding-inline-end: 0; min-inline-size: 2.667rem; justify-content: center; }
+  .logo { padding-inline-end: 0; min-inline-size: 2.667rem; justify-content: flex-start; }
 }
 
 /* 5. COMPONENTES =========================================================== */
@@ -595,6 +607,8 @@ main:focus { outline: none; }
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
+/* El relleno amplía el área táctil, pero el ícono y el texto quedan alineados con el contenido */
+.boton--fantasma { margin-inline: calc(-1 * var(--space-2)); }
 .boton:disabled, .boton[aria-disabled="true"] {
   background: var(--surface-alt);
   color: var(--ink-muted);
@@ -654,6 +668,10 @@ main:focus { outline: none; }
 .etiqueta--espera,
 .etiqueta--respondida { background: var(--success-tint); color: var(--secondary-deep); }
 .etiqueta__frase { font-weight: 400; }
+/* Con frase ("Pendiente de revisión · Jorge todavía no la ha visto"): si no cabe en una línea,
+   el texto sigue debajo como en un párrafo, en vez de partirse en dos columnas dentro de la píldora */
+.etiqueta:has(.etiqueta__frase) { display: inline-block; border-radius: var(--radius-md); }
+.etiqueta:has(.etiqueta__frase) > .icono { display: inline-block; vertical-align: -0.2em; margin-inline-end: var(--space-1); }
 .ver-mas { display: grid; justify-items: start; gap: var(--space-2); margin-block-start: var(--space-4); }
 .etiqueta--pide-respuesta { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 2px var(--border-strong); }
 .opciones-motivo { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: var(--space-2); }
