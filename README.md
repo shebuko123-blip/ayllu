@@ -28,6 +28,24 @@ pages/    index.html (landing) y app.html (demo funcional)
 
 Tecnologías: HTML, CSS y JavaScript, sin frameworks ni servidor. Los datos de la demo se guardan en el navegador (`localStorage`).
 
+## Cómo probar la demo
+
+La demo trae precargada a la **familia Collantes**: Rosa (abuela), Jorge (papá, trabaja lejos), Ana (familiar de apoyo) y Mía (8 años). No hace falta crear una cuenta.
+
+1. Abra la landing y pulse **Probar AYLLU**. Entrará como Rosa.
+2. Para cambiar de persona, abra el menú con su nombre (arriba a la derecha) y elija otra en **Ver como**.
+3. Para ver la "conexión" entre los dos, abra AYLLU en **dos pestañas**: Rosa en una y Jorge en la otra (cada pestaña recuerda su propia persona). Lo que Rosa registre o Jorge responda aparece en la otra pestaña sin recargar.
+4. Para empezar de cero, use **Restaurar familia de ejemplo** en el menú de la persona.
+
+Para crear un espacio propio, use **Crear mi espacio familiar** en la landing.
+
+## Navegadores
+
+- Funciona en Chrome, Edge, Firefox y Safari, en escritorio y en el celular.
+- **Notas de voz:** grabar funciona en todos los navegadores actuales; el micrófono solo se activa en HTTPS o `localhost`.
+- **Pasar la voz a texto** (transcripción) solo funciona en **Chrome y Edge**. En otros navegadores la nota se guarda igual y se ofrece escribirla.
+- **Escuchar en voz alta** usa la voz en español del sistema; si el equipo no tiene una, el navegador usa la que tenga disponible.
+
 ## Cómo verlo en local
 
 Abra la carpeta con un servidor local (por ejemplo, la extensión Live Server de VS Code). El micrófono de las notas de voz solo funciona en `localhost` o HTTPS, no al abrir el archivo con doble clic.
