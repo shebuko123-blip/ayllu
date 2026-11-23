@@ -11,6 +11,7 @@
   <script>
     (function () {
       var raiz = document.documentElement;
+      raiz.classList.add('js');   // el menú plegable solo existe si hay JavaScript
       try {
         var datos = JSON.parse(localStorage.getItem('ayllu:v1') || 'null');
         var pref = datos && datos.preferencias;
@@ -34,63 +35,96 @@
 
   <header class="barra">
     <div class="barra__fila landing-barra">
-      <a class="logo" href="index.html">
+      <a class="logo" href="#inicio">
         <img src="../assets/images/logo-simbolo.svg" alt="" width="32" height="32">
         <span>ayllu</span>
       </a>
-      <nav class="landing-nav" aria-label="Secciones de esta página">
+      <!-- Botón de menú (solo en pantallas menores a 1280 px y con JavaScript): ícono + texto -->
+      <button class="menu-boton" id="menu-boton" type="button" aria-controls="landing-nav" aria-expanded="false">
+        <span class="menu-boton__lineas" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span id="menu-boton-texto">Menú</span>
+      </button>
+      <nav class="landing-nav" id="landing-nav" aria-label="Secciones de esta página">
         <ul>
           <li><a href="#como-funciona">Cómo funciona</a></li>
           <li><a href="#para-quien">Para quién</a></li>
           <li><a href="#accesibilidad">Accesibilidad</a></li>
+          <li><a href="#aprendimos">Lo que aprendimos</a></li>
           <li><a href="#equipo">Quiénes somos</a></li>
+          <li class="landing-nav__accion">
+            <a class="boton boton--secundario" href="app.html#/inicio">
+              <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-player-play"></use></svg>
+              Probar AYLLU
+            </a>
+          </li>
         </ul>
       </nav>
-      <a class="boton boton--secundario landing-barra__probar" href="app.html#/inicio">
-        <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-player-play"></use></svg>
-        Probar AYLLU
-      </a>
     </div>
   </header>
 
   <main id="contenido" class="landing-main" tabindex="-1">
 
-    <!-- Inicio: una frase, una foto y una sola acción terracota -->
-    <section class="hero" aria-labelledby="hero-titulo">
+    <!-- Inicio: una frase, una foto con dos tarjetas de ejemplo y una sola acción terracota -->
+    <section class="seccion-l hero" id="inicio" aria-labelledby="hero-titulo">
       <div class="hero__texto">
+        <p class="antetitulo antetitulo--hero">Para familias que crían a la distancia</p>
         <h1 id="hero-titulo" class="hero__titulo">Criamos juntos, aunque estemos lejos.</h1>
         <p class="hero__frase">AYLLU acompaña a las abuelas y los abuelos que crían a sus nietos mientras papá o mamá trabajan lejos. Lo que pasa en casa queda guardado, la familia lo revisa a su hora y lo que deciden no se pierde.</p>
-        <div class="hero__acciones">
+        <div class="grupo-botones hero__acciones">
           <a class="boton boton--primario" href="app.html#/inicio">
             <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-player-play"></use></svg>
             Probar AYLLU
           </a>
-          <p class="hero__nota">Es una demostración con una familia de ejemplo. No necesita crear una cuenta.</p>
+          <a class="boton boton--secundario" href="#como-funciona">
+            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-list"></use></svg>
+            Ver cómo funciona
+          </a>
         </div>
+        <p class="hero__nota">Es una demostración con una familia de ejemplo. No necesita crear una cuenta.</p>
       </div>
-      <div class="hero__foto">
-        <img src="../assets/images/hero-abuela-nieta.jpg" alt="Una abuela sonríe mientras su nieta la abraza en casa" width="1600" height="1071" fetchpriority="high">
+
+      <div class="hero__visual">
+        <div class="hero__foto">
+          <img src="../assets/images/hero-abuela-nieta.jpg" alt="Una abuela sonríe mientras su nieta la abraza en casa" width="1600" height="1071" fetchpriority="high">
+        </div>
+        <!-- Ejemplo de cómo se ve una situación en la demo (decorativo: la foto ya tiene su descripción) -->
+        <div class="flotante flotante--situacion" aria-hidden="true">
+          <p class="flotante__etiquetas">
+            <span class="etiqueta etiqueta--salud"><svg class="icono"><use href="../assets/icons/sprite.svg#i-heart"></use></svg>Salud</span>
+            <span class="etiqueta etiqueta--importante"><svg class="icono"><use href="../assets/icons/sprite.svg#i-star"></use></svg>Importante</span>
+          </p>
+          <p class="flotante__titulo">Mía amaneció con fiebre</p>
+          <p class="flotante__texto">Rosa · hoy, 7:15 a. m.</p>
+        </div>
+        <div class="flotante flotante--estado" aria-hidden="true">
+          <span class="icono-circulo icono-circulo--info"><svg class="icono"><use href="../assets/icons/sprite.svg#i-eye"></use></svg></span>
+          <span>
+            <span class="flotante__titulo">Revisada</span>
+            <span class="flotante__texto">Jorge la vio · 9:40 p. m.</span>
+          </span>
+        </div>
       </div>
     </section>
 
     <!-- El problema en 3 datos, con su fuente -->
-    <section class="landing-seccion" id="problema" aria-labelledby="problema-titulo">
-      <div class="landing-seccion__cabecera">
+    <section class="seccion-l seccion-l--arena" id="problema" aria-labelledby="problema-titulo">
+      <div class="cabecera-l cabecera-l--centro revelar">
+        <p class="antetitulo">El problema</p>
         <h2 id="problema-titulo">Cuando papá o mamá trabajan lejos, la crianza se queda en casa de los abuelos</h2>
         <p>Las decisiones sobre el nieto se toman por llamadas y audios que se pierden. El padre o la madre se entera cuando ya pasó todo, y quien cría carga solo con la responsabilidad.</p>
       </div>
       <ul class="datos">
-        <li class="dato">
+        <li class="dato revelar">
           <p class="dato__cifra">6,6 millones</p>
           <p class="dato__texto">de peruanos migraron dentro del país. El 45,4 % llegó a Lima.</p>
           <p class="dato__fuente">Fuente: INEI, Censos Nacionales 2025 (resultados preliminares).</p>
         </li>
-        <li class="dato">
+        <li class="dato revelar">
           <p class="dato__cifra">3,49 millones</p>
           <p class="dato__texto">de peruanos estarían viviendo en el extranjero: el 10,5 % de la población. El 69,4 % tenía entre 15 y 49 años.</p>
           <p class="dato__fuente">Fuente: <a href="https://m.inei.gob.pe/media/MenuRecursivo/noticias/nota-de-prensa-n-192-2023-inei.pdf" rel="noopener">INEI, Nota de prensa N.° 192, 2023<span class="visualmente-oculto"> (PDF)</span></a>.</p>
         </li>
-        <li class="dato">
+        <li class="dato revelar">
           <p class="dato__cifra">47,5 %</p>
           <p class="dato__texto">de las personas de 60 años o más usó internet a inicios de 2024, la cifra más baja de todas las edades.</p>
           <p class="dato__fuente">Fuente: <a href="https://m.inei.gob.pe/media/MenuRecursivo/noticias/nota-de-prensa-n-101-2024-inei.pdf" rel="noopener">INEI, Nota de prensa N.° 101, 2024<span class="visualmente-oculto"> (PDF)</span></a>.</p>
@@ -99,51 +133,50 @@
     </section>
 
     <!-- Cómo funciona: 3 pasos con capturas reales de la demo -->
-    <section class="landing-seccion" id="como-funciona" aria-labelledby="como-titulo">
-      <div class="landing-seccion__cabecera">
-        <h2 id="como-titulo">Cómo funciona</h2>
-        <p>Tres pasos, con palabras de la casa y botones grandes.</p>
+    <section class="seccion-l" id="como-funciona" aria-labelledby="como-titulo">
+      <div class="cabecera-l cabecera-l--centro revelar">
+        <p class="antetitulo">Cómo funciona</p>
+        <h2 id="como-titulo">Tres pasos, con palabras de la casa</h2>
+        <p>Botones grandes con su nombre y una sola tarea en cada pantalla.</p>
       </div>
-      <ol class="pasos-landing">
-        <li class="paso-landing">
-          <figure class="paso-landing__captura">
+      <ol class="pasos-l">
+        <li class="paso-l revelar">
+          <span class="paso-l__numero" aria-hidden="true">1</span>
+          <h3>Registre lo que pasa</h3>
+          <p>Salud, colegio o un permiso. Escríbalo o cuéntelo con su voz, en tres pasos cortos.</p>
+          <figure class="paso-l__captura">
             <img src="../assets/images/captura-registrar.jpg" alt="Pantalla de AYLLU «Registrar situación», paso 1 de 3: elegir si es de salud, colegio, permiso u otra cosa" width="780" height="1688" loading="lazy">
           </figure>
-          <div class="paso-landing__texto">
-            <h3>Registre lo que pasa</h3>
-            <p>Salud, colegio o un permiso. Escríbalo o cuéntelo con su voz, en tres pasos cortos.</p>
-          </div>
         </li>
-        <li class="paso-landing">
-          <figure class="paso-landing__captura">
+        <li class="paso-l revelar">
+          <span class="paso-l__numero" aria-hidden="true">2</span>
+          <h3>Su familia lo revisa a su hora</h3>
+          <p>Usted ve si ya la vieron y qué respondieron, sin esperar al lado del teléfono.</p>
+          <figure class="paso-l__captura">
             <img src="../assets/images/captura-hilo.jpg" alt="El hilo de una situación: Rosa la registró y se la envió a Jorge; Jorge la vio y respondió «Si mañana sigue, llévela a la posta»" width="780" height="1688" loading="lazy">
           </figure>
-          <div class="paso-landing__texto">
-            <h3>Su familia lo revisa a su hora</h3>
-            <p>Usted ve si ya la vieron y qué respondieron, sin esperar al lado del teléfono.</p>
-          </div>
         </li>
-        <li class="paso-landing">
-          <figure class="paso-landing__captura">
+        <li class="paso-l revelar">
+          <span class="paso-l__numero" aria-hidden="true">3</span>
+          <h3>Queda guardado lo que deciden</h3>
+          <p>Todo queda en el historial y en los acuerdos: qué puede resolver usted y qué conviene consultar.</p>
+          <figure class="paso-l__captura">
             <img src="../assets/images/captura-lista.jpg" alt="Lista de situaciones con filtros Nueva, En seguimiento y Atendida, y las importantes primero" width="780" height="1688" loading="lazy">
           </figure>
-          <div class="paso-landing__texto">
-            <h3>Queda guardado lo que deciden</h3>
-            <p>Todo queda en el historial y en los acuerdos de la familia: qué puede resolver usted y qué conviene consultar.</p>
-          </div>
         </li>
       </ol>
     </section>
 
-    <!-- Para quién: beneficios por segmento -->
-    <section class="landing-seccion landing-seccion--banda" id="para-quien" aria-labelledby="para-quien-titulo">
-      <div class="landing-seccion__cabecera">
+    <!-- Para quién: banda verde molle (30 %) con los beneficios por segmento -->
+    <section class="seccion-l seccion-l--banda" id="para-quien" aria-labelledby="para-quien-titulo">
+      <div class="cabecera-l cabecera-l--centro revelar">
+        <p class="antetitulo">Para quién</p>
         <h2 id="para-quien-titulo">Para toda la familia que cría</h2>
         <p>Cada integrante ve lo que necesita, según su papel.</p>
       </div>
       <ul class="segmentos">
-        <li class="segmento">
-          <span class="segmento__icono" aria-hidden="true"><svg class="icono"><use href="../assets/icons/sprite.svg#i-heart"></use></svg></span>
+        <li class="segmento revelar">
+          <span class="icono-circulo" aria-hidden="true"><svg class="icono"><use href="../assets/icons/sprite.svg#i-heart"></use></svg></span>
           <h3>Abuela o abuelo que cuida</h3>
           <ul class="segmento__lista">
             <li>Cuente lo que pasa con su voz si escribir le cuesta.</li>
@@ -151,8 +184,8 @@
             <li>Letra grande y pocos pasos en cada pantalla.</li>
           </ul>
         </li>
-        <li class="segmento">
-          <span class="segmento__icono" aria-hidden="true"><svg class="icono"><use href="../assets/icons/sprite.svg#i-clock"></use></svg></span>
+        <li class="segmento revelar">
+          <span class="icono-circulo" aria-hidden="true"><svg class="icono"><use href="../assets/icons/sprite.svg#i-clock"></use></svg></span>
           <h3>Padre o madre que trabaja lejos</h3>
           <ul class="segmento__lista">
             <li>Revise y responda cuando su jornada se lo permita.</li>
@@ -160,8 +193,8 @@
             <li>Deje acordado qué puede decidir el abuelo solo.</li>
           </ul>
         </li>
-        <li class="segmento">
-          <span class="segmento__icono" aria-hidden="true"><svg class="icono"><use href="../assets/icons/sprite.svg#i-users"></use></svg></span>
+        <li class="segmento revelar">
+          <span class="icono-circulo" aria-hidden="true"><svg class="icono"><use href="../assets/icons/sprite.svg#i-users"></use></svg></span>
           <h3>Familiar de apoyo</h3>
           <ul class="segmento__lista">
             <li>Vea las situaciones que la familia le envía.</li>
@@ -173,36 +206,39 @@
     </section>
 
     <!-- Accesibilidad: se puede probar aquí mismo -->
-    <section class="landing-seccion" id="accesibilidad" aria-labelledby="accesibilidad-titulo" data-hu="HU41 HU42 HU43">
-      <div class="landing-seccion__cabecera">
-        <h2 id="accesibilidad-titulo">Hecho para leerse y usarse sin esfuerzo</h2>
-        <p>Pensamos primero en quien tiene más de 60 años y poca costumbre con el celular.</p>
-      </div>
+    <section class="seccion-l" id="accesibilidad" aria-labelledby="accesibilidad-titulo" data-hu="HU41 HU42 HU43">
       <div class="accesible">
-        <ul class="accesible__lista">
-          <li>
-            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-text-size"></use></svg>
-            <span><strong>Letra que se agranda</strong> hasta un 137,5 %, sin que la página se rompa.</span>
-          </li>
-          <li>
-            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-contrast"></use></svg>
-            <span><strong>Alto contraste</strong> para leer mejor con poca luz o con baja visión.</span>
-          </li>
-          <li>
-            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-volume"></use></svg>
-            <span><strong>Escuchar y hablar:</strong> cada situación se puede escuchar en voz alta, y se puede contar con una nota de voz.</span>
-          </li>
-          <li>
-            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-book"></use></svg>
-            <span><strong>Atkinson Hyperlegible,</strong> una letra creada para personas con baja visión, en la que la «I», la «l» y el «1» no se confunden.</span>
-          </li>
-          <li>
-            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-check"></use></svg>
-            <span><strong>Sin sustos:</strong> botones grandes con su nombre, y AYLLU pregunta antes de cambiar algo importante.</span>
-          </li>
-        </ul>
+        <div class="accesible__texto revelar">
+          <div class="cabecera-l">
+            <p class="antetitulo">Accesibilidad</p>
+            <h2 id="accesibilidad-titulo">Hecho para leerse y usarse sin esfuerzo</h2>
+            <p>Pensamos primero en quien tiene más de 60 años y poca costumbre con el celular.</p>
+          </div>
+          <ul class="accesible__lista">
+            <li>
+              <span class="icono-circulo" aria-hidden="true"><svg class="icono" focusable="false"><use href="../assets/icons/sprite.svg#i-text-size"></use></svg></span>
+              <span><strong>Letra que se agranda</strong> hasta un 137,5 %, sin que la página se rompa.</span>
+            </li>
+            <li>
+              <span class="icono-circulo" aria-hidden="true"><svg class="icono" focusable="false"><use href="../assets/icons/sprite.svg#i-contrast"></use></svg></span>
+              <span><strong>Alto contraste</strong> para leer mejor con poca luz o con baja visión.</span>
+            </li>
+            <li>
+              <span class="icono-circulo" aria-hidden="true"><svg class="icono" focusable="false"><use href="../assets/icons/sprite.svg#i-volume"></use></svg></span>
+              <span><strong>Escuchar y hablar:</strong> cada situación se puede escuchar en voz alta, y se puede contar con una nota de voz.</span>
+            </li>
+            <li>
+              <span class="icono-circulo" aria-hidden="true"><svg class="icono" focusable="false"><use href="../assets/icons/sprite.svg#i-book"></use></svg></span>
+              <span><strong>Atkinson Hyperlegible,</strong> una letra creada para personas con baja visión, en la que la «I», la «l» y el «1» no se confunden.</span>
+            </li>
+            <li>
+              <span class="icono-circulo" aria-hidden="true"><svg class="icono" focusable="false"><use href="../assets/icons/sprite.svg#i-check"></use></svg></span>
+              <span><strong>Sin sustos:</strong> botones grandes con su nombre, y AYLLU pregunta antes de cambiar algo importante.</span>
+            </li>
+          </ul>
+        </div>
 
-        <div class="tarjeta accesible__prueba">
+        <div class="tarjeta tarjeta--protagonista accesible__prueba revelar">
           <h3>Pruébelo aquí</h3>
           <fieldset class="opciones-letra" id="landing-letra">
             <legend class="leyenda">Tamaño de la letra</legend>
@@ -232,73 +268,106 @@
     </section>
 
     <!-- Lo que aprendimos: hallazgos de las entrevistas, sin nombres (en lugar de testimonios) -->
-    <section class="landing-seccion" id="aprendimos" aria-labelledby="aprendimos-titulo">
+    <section class="seccion-l seccion-l--arena" id="aprendimos" aria-labelledby="aprendimos-titulo">
       <div class="aprendimos">
-        <div class="aprendimos__foto">
-          <img src="../assets/images/abuela-nieta-mesa.jpg" alt="Una abuela y su nieta conversan sentadas a la mesa de la casa" width="1600" height="1067" loading="lazy">
+        <div class="aprendimos__visual revelar">
+          <div class="aprendimos__foto">
+            <img src="../assets/images/abuela-nieta-mesa.jpg" alt="Una abuela y su nieta conversan sentadas a la mesa de la casa" width="1600" height="1067" loading="lazy">
+          </div>
+          <div class="flotante flotante--aprendimos">
+            <span class="icono-circulo" aria-hidden="true"><svg class="icono"><use href="../assets/icons/sprite.svg#i-message"></use></svg></span>
+            <span>
+              <span class="flotante__titulo">Escuchamos a quienes crían</span>
+              <span class="flotante__texto">Abuelos, padres y madres a la distancia</span>
+            </span>
+          </div>
         </div>
         <div class="aprendimos__texto">
-          <h2 id="aprendimos-titulo">Lo que aprendimos de las familias</h2>
-          <p>Conversamos con abuelos, padres y madres que crían a la distancia. Esto nos contaron y así lo resolvimos.</p>
-          <ul class="hallazgos">
-            <li class="hallazgo">
+          <div class="cabecera-l revelar">
+            <p class="antetitulo">Lo que aprendimos</p>
+            <h2 id="aprendimos-titulo">Lo que nos contaron las familias</h2>
+            <p>Esto nos dijeron en las entrevistas y así lo resolvimos.</p>
+          </div>
+          <ol class="hallazgos">
+            <li class="hallazgo revelar">
+              <span class="hallazgo__numero" aria-hidden="true">01</span>
               <p class="hallazgo__que">Los abuelos prefieren los audios porque escribir les cuesta, pero un audio no se puede buscar. Su respaldo real es un cuaderno.</p>
               <p class="hallazgo__como">Por eso AYLLU acepta notas de voz, las pasa a texto y deja buscar por palabra.</p>
             </li>
-            <li class="hallazgo">
+            <li class="hallazgo revelar">
+              <span class="hallazgo__numero" aria-hidden="true">02</span>
               <p class="hallazgo__que">Un aviso importante, como el de una vacuna, se pierde entre cadenas y videos del celular.</p>
               <p class="hallazgo__como">Por eso cada situación tiene su lugar y dice en palabras si ya la vieron.</p>
             </li>
-            <li class="hallazgo">
+            <li class="hallazgo revelar">
+              <span class="hallazgo__numero" aria-hidden="true">03</span>
               <p class="hallazgo__que">Lo que más ayuda son los acuerdos previos sobre quién puede decidir qué.</p>
               <p class="hallazgo__como">Por eso existen los Acuerdos: lo que el abuelo resuelve solo y lo que conviene consultar.</p>
             </li>
-          </ul>
+          </ol>
           <p class="texto-suave">No mostramos nombres ni fotos de quienes participaron, para cuidar su privacidad.</p>
         </div>
       </div>
     </section>
 
     <!-- Quiénes somos -->
-    <section class="landing-seccion" id="equipo" aria-labelledby="equipo-titulo">
-      <div class="landing-seccion__cabecera">
-        <h2 id="equipo-titulo">Quiénes somos</h2>
+    <section class="seccion-l" id="equipo" aria-labelledby="equipo-titulo">
+      <div class="cabecera-l cabecera-l--centro revelar">
+        <p class="antetitulo">Quiénes somos</p>
+        <h2 id="equipo-titulo">Un equipo de la UPC</h2>
         <p>Somos estudiantes de Ingeniería de Sistemas de Información de la Universidad Peruana de Ciencias Aplicadas. AYLLU es nuestro proyecto final del curso HCI for UX Design (2026-20). El nombre viene del quechua <i lang="qu">ayllu</i>: la familia extendida que cría y sostiene a los suyos.</p>
       </div>
-      <ul class="equipo">
+      <ul class="equipo revelar">
         <li class="persona-equipo"><span class="avatar avatar--grande" style="--hebra: var(--primary)" aria-hidden="true">JA</span><span>Jessica Pierina Aquije Guerra</span></li>
         <li class="persona-equipo"><span class="avatar avatar--grande" style="--hebra: var(--secondary)" aria-hidden="true">AF</span><span>Ammy Estrella Flores Retamozo</span></li>
         <li class="persona-equipo"><span class="avatar avatar--grande" style="--hebra: var(--info)" aria-hidden="true">SL</span><span>Sebastián Rodrigo Lopez Grandez</span></li>
       </ul>
-    </section>
 
-    <!-- Cierre: probar la demo o crear un espacio propio -->
-    <section class="landing-seccion cierre-landing" aria-labelledby="cierre-titulo">
-      <h2 id="cierre-titulo">Conozca AYLLU con la familia Collantes</h2>
-      <p>Entre como Rosa, la abuela, o como Jorge, el papá, y vea cómo le llega todo a cada uno. Puede cambiar de persona con «Ver como».</p>
-      <div class="grupo-botones">
-        <a class="boton boton--secundario" href="app.html#/inicio">
-          <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-player-play"></use></svg>
-          Probar AYLLU
-        </a>
-        <a class="boton boton--fantasma" href="app.html#/bienvenida">
-          <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-user-plus"></use></svg>
-          Crear mi espacio familiar
-        </a>
+      <!-- Cierre: probar la demo o crear un espacio propio -->
+      <div class="cierre-l revelar" role="group" aria-labelledby="cierre-titulo">
+        <span class="cierre-l__simbolo" aria-hidden="true"><img src="../assets/images/logo-simbolo.svg" alt="" width="40" height="40"></span>
+        <div class="cierre-l__texto">
+          <h2 id="cierre-titulo">Conozca AYLLU con la familia Collantes</h2>
+          <p>Entre como Rosa, la abuela, o como Jorge, el papá, y vea cómo le llega todo a cada uno. Puede cambiar de persona con «Ver como».</p>
+        </div>
+        <div class="grupo-botones cierre-l__acciones">
+          <a class="boton boton--secundario" href="app.html#/inicio">
+            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-player-play"></use></svg>
+            Probar AYLLU
+          </a>
+          <a class="boton boton--fantasma" href="app.html#/bienvenida">
+            <svg class="icono" aria-hidden="true" focusable="false"><use href="../assets/icons/sprite.svg#i-user-plus"></use></svg>
+            Crear mi espacio familiar
+          </a>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="pie">
-    <div class="pie__contenido">
-      <p class="pie__marca">
-        <img src="../assets/images/logo-simbolo.svg" alt="" width="32" height="32">
-        <span>ayllu</span>
-      </p>
-      <p>Criamos juntos, aunque estemos lejos.</p>
-      <p>Proyecto final · HCI for UX Design · Universidad Peruana de Ciencias Aplicadas · 2026-20.</p>
-      <p>Los nombres de la demostración (Rosa, Jorge, Mía, Ana) son ficticios. Las fotos son de Unsplash y sus personas no participaron en la investigación.</p>
+  <footer class="pie pie--landing">
+    <div class="pie__contenido pie__columnas">
+      <div class="pie__bloque">
+        <p class="pie__marca">
+          <img src="../assets/images/logo-simbolo.svg" alt="" width="32" height="32">
+          <span>ayllu</span>
+        </p>
+        <p class="pie__lema">Criamos juntos, aunque estemos lejos.</p>
+      </div>
+      <div class="pie__bloque">
+        <h2 class="pie__titulo">El proyecto</h2>
+        <p>Proyecto final · HCI for UX Design · Universidad Peruana de Ciencias Aplicadas · 2026-20.</p>
+      </div>
+      <nav class="pie__bloque" aria-label="Enlaces del pie">
+        <h2 class="pie__titulo">Enlaces</h2>
+        <ul class="pie__enlaces">
+          <li><a href="app.html#/inicio">Probar AYLLU</a></li>
+          <li><a href="app.html#/bienvenida">Crear mi espacio familiar</a></li>
+          <li><a href="#como-funciona">Cómo funciona</a></li>
+          <li><a href="#accesibilidad">Accesibilidad</a></li>
+        </ul>
+      </nav>
     </div>
+    <p class="pie__contenido pie__creditos">Los nombres de la demostración (Rosa, Jorge, Mía, Ana) son ficticios. Las fotos son de Unsplash y sus personas no participaron en la investigación.</p>
   </footer>
 </body>
 </html>
