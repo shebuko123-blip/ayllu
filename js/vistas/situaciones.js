@@ -1490,7 +1490,7 @@ function notaDeVoz(s, yo) {
       <figcaption class="nota-voz__titulo">${icono('microphone')}<span>Nota de voz de ${autor} · <span aria-hidden="true">${duracionTexto(s.audio.duracion)}</span><span class="visualmente-oculto">${duracionHablada(s.audio.duracion)}</span></span></figcaption>
       <audio class="nota-voz__audio" controls preload="metadata" src="${s.audio.url}" aria-details="texto-nota"></audio>
       <div class="nota-voz__texto" id="texto-nota">
-        <h3 class="nota-voz__subtitulo">Lo que dice la nota</h3>
+        <h2 class="nota-voz__subtitulo">Lo que dice la nota</h2>
         ${editando ? html`
           <form class="campo" id="form-texto-nota" novalidate>
             <label for="texto-nota-campo">Corrija el texto para que diga lo que se escucha</label>

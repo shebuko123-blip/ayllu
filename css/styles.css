@@ -225,7 +225,7 @@ main {
 }
 main:focus { outline: none; }
 
-.pantalla { display: grid; gap: var(--space-12); }
+.pantalla { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
 .pantalla__cabecera { display: grid; gap: var(--space-2); max-inline-size: var(--reading-max); }
 .pantalla__cabecera p { color: var(--ink-muted); font-size: var(--fs-lead); }
 
@@ -531,21 +531,23 @@ main:focus { outline: none; }
      quepa en una línea. La etiqueta se queda en 16 px (el mínimo) aunque la letra
      sea "Grande" o "Muy grande", porque más grande ya no cabe en un teléfono;
      los íconos sí crecen. */
-  :root { --etiqueta-inferior: 16px; }
+  /* El círculo de "Registrar" y el ancho mínimo de cada espacio tampoco crecen más allá de lo
+     que cabe: con letra "Muy grande" en 320 px la barra se salía de la pantalla */
+  :root { --etiqueta-inferior: 16px; --register-size: min(3.75rem, 64px); }
   .secciones__lista {
     grid-template-columns: repeat(5, max-content);
     justify-content: space-between;
-    padding-inline: var(--space-2);
+    padding-inline: 4px;   /* en px: con letra grande el margen no debe robar espacio a las etiquetas */
   }
-  .seccion, .registrar-inferior { padding-inline: 0.125rem; min-inline-size: 3rem; }
+  .seccion, .registrar-inferior { padding-inline: 2px; min-inline-size: 48px; }
 }
 
 /* Teléfonos muy angostos (< 360 px): única excepción al mínimo de 16 px, para que
    las 5 etiquetas sigan en una línea */
 @media (max-width: 22.499em) {
-  :root { --etiqueta-inferior: 15px; }
+  :root { --etiqueta-inferior: 15px; --register-size: min(3.75rem, 56px); }
   .secciones__lista { padding-inline: 0.125rem; }
-  .seccion, .registrar-inferior { padding-inline: 0; min-inline-size: 2.667rem; }
+  .seccion, .registrar-inferior { padding-inline: 0; min-inline-size: 48px; }
 }
 
 /* Pantallas angostas: solo el símbolo del logo ("ayllu" sigue como nombre accesible) */
@@ -612,7 +614,7 @@ main:focus { outline: none; }
   box-shadow: var(--shadow-raised);
 }
 .tarjeta--protagonista {
-  padding: var(--space-8);
+  padding: var(--space-6);   /* 24 px en móvil: con letra grande deja ancho al contenido */
   border: 2px solid var(--ink);
   border-radius: var(--radius-xl);
 }
@@ -621,6 +623,8 @@ main:focus { outline: none; }
   background: var(--secondary-tint);
   box-shadow: none;
 }
+
+@media (min-width: 40em) { .tarjeta--protagonista { padding: var(--space-8); } }
 
 /* --- Etiquetas (píldoras) --- */
 .etiqueta {
@@ -963,6 +967,7 @@ dialog:modal::backdrop {
 /* --- Inicio: banda de saludo --- */
 .saludo {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);   /* el texto se ajusta al ancho, nunca lo empuja */
   overflow: hidden;
   border-radius: var(--radius-xl);
   background: var(--secondary-deep);
@@ -980,8 +985,9 @@ dialog:modal::backdrop {
   display: grid;
   align-content: center;
   gap: var(--space-3);
-  padding: var(--space-8);
+  padding: var(--space-6);
 }
+@media (min-width: 40em) { .saludo__texto { padding: var(--space-8); } }
 .saludo__texto h1 { font-size: var(--fs-h1); }
 .saludo__texto p { font-size: var(--fs-lead); }
 .saludo__texto strong { color: var(--highlight); }
@@ -990,7 +996,7 @@ dialog:modal::backdrop {
   .saludo__foto { order: 2; min-block-size: 16rem; }
 }
 
-.bloque { display: grid; gap: var(--space-4); }
+.bloque { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .bloque__cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 
 .lateral { display: grid; gap: var(--space-6); }
@@ -1396,7 +1402,7 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .nota-voz__audio { inline-size: 100%; min-block-size: var(--touch-min); }
 .nota-voz__texto { display: grid; gap: var(--space-2); justify-items: start; }
 .nota-voz__texto > .campo { justify-self: stretch; }
-.nota-voz__subtitulo { font-family: var(--font-body); font-size: var(--fs-body); font-weight: 700; }
+.nota-voz__subtitulo { font-family: var(--font-body); font-size: var(--fs-body); font-weight: 700; letter-spacing: 0; }
 .nota-voz__transcripcion { font-style: italic; }
 .nota-voz__corregido { font-size: var(--fs-small); }
 
