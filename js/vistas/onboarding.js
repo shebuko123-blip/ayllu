@@ -9,7 +9,7 @@ import {
 } from '../store.js';
 import { refrescar } from '../router.js';
 import {
-  html, cabecera, icono, avatar, nombreRol, indicadorPasos, mostrarError, limpiarError, cajaError,
+  html, pintar, cabecera, icono, avatar, nombreRol, indicadorPasos, mostrarError, limpiarError, cajaError,
   confirmar, avisar, anunciar,
 } from '../ui.js';
 import { permisos, camposMenor, validarMenor, codigoLegible } from './familia.js';
@@ -31,11 +31,15 @@ const GRUPOS = {
   },
   apoyo: {
     nombre: 'Familiar de apoyo',
-    descripcion: 'Tía, tío, hermano o primo que ayuda con trámites, tareas o el celular.',
+    descripcion: 'Tía, tío, hermano o primo que ayuda. Entra con el código que le envía la familia.',
     icono: 'users',
     roles: [{ rol: 'apoyo', nombre: 'Familiar de apoyo' }],
+    // No crea el espacio: entra con el código que le envía quien cuida o un padre (no puede invitar)
+    soloConCodigo: true,
   },
 };
+
+const NOTA_APOYO = 'El espacio de la familia lo crea quien cuida al niño o uno de sus padres. Pídales su código de invitación y escríbalo en el siguiente paso.';
 
 let borrador = null;
 
@@ -84,6 +88,10 @@ export function vistaBienvenida() {
             </div>
           </fieldset>
 
+          <div aria-live="polite" id="nota-apoyo">
+            ${GRUPOS[borrador.grupo]?.soloConCodigo ? html`<p class="aviso aviso--info">${icono('info-circle')}<span>${NOTA_APOYO}</span></p>` : ''}
+          </div>
+
           <p class="otra-opcion">
             ¿Alguien de su familia le envió un código?
             <a href="#/invitacion">${icono('key')}Entrar con un código de invitación</a>
@@ -108,12 +116,19 @@ export function vistaBienvenida() {
         // Si el grupo tiene un solo rol, ya está elegido; si no, se elige en el paso 1
         borrador.rol = roles.length === 1 ? roles[0].rol : (roles.some((r) => r.rol === borrador.rol) ? borrador.rol : null);
         limpiarError(grupo);
+        const nota = form.querySelector('#nota-apoyo');
+        pintar(nota, GRUPOS[borrador.grupo].soloConCodigo
+          ? html`<p class="aviso aviso--info">${icono('info-circle')}<span>${NOTA_APOYO}</span></p>` : html``);
       });
       form.addEventListener('submit', (evento) => {
         evento.preventDefault();
         if (!borrador.grupo) {
           mostrarError(grupo, 'Elija una opción para seguir.');
           grupo.querySelector('input').focus();
+          return;
+        }
+        if (GRUPOS[borrador.grupo].soloConCodigo) {
+          location.hash = '#/invitacion';
           return;
         }
         borrador.paso = 1;
@@ -277,7 +292,7 @@ async function crear() {
 
 export function vistaConfigurar() {
   // Sin rol elegido no se puede configurar: primero la bienvenida
-  if (!borrador?.grupo) {
+  if (!borrador?.grupo || GRUPOS[borrador.grupo].soloConCodigo) {
     queueMicrotask(() => location.replace('#/bienvenida'));
     return { titulo: 'Bienvenida', seccion: null, flujo: 'antes', contenido: html`<div class="pantalla"></div>` };
   }

@@ -661,8 +661,9 @@ function idDesdeNombre(nombre, usados) {
   return id;
 }
 
+/** Invitan quien cuida y los padres (los que pueden crear el espacio); un familiar de apoyo, no. */
 export function puedeInvitar(persona = usuarioActivo()) {
-  return esCuidador(persona);
+  return esCuidador(persona) || persona?.rol === 'padre' || persona?.rol === 'madre';
 }
 
 /** La invitación pendiente que corresponde a un código (o null). */

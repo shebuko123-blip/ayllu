@@ -20,8 +20,8 @@ const menor = () => leer().familia.menor.nombre;
 export const PERMISOS = {
   abuela: 'Registra lo que pasa con {menor}, decide en el día a día e invita a la familia.',
   abuelo: 'Registra lo que pasa con {menor}, decide en el día a día e invita a la familia.',
-  padre: 'Ve todas las situaciones, responde y revisa los acuerdos con quien cuida.',
-  madre: 'Ve todas las situaciones, responde y revisa los acuerdos con quien cuida.',
+  padre: 'Ve todas las situaciones, responde, revisa los acuerdos con quien cuida e invita a la familia.',
+  madre: 'Ve todas las situaciones, responde, revisa los acuerdos con quien cuida e invita a la familia.',
   apoyo: 'Registra situaciones, ve las que le envíen y puede responder. No cierra situaciones, no cambia acuerdos ni invita a otros.',
 };
 
@@ -31,6 +31,8 @@ export function permisos(rol) {
 
 /** Roles que se pueden invitar, como tarjetas (HU04). */
 const ROLES_INVITAR = [
+  { rol: 'abuela', nombre: 'Abuela que cuida', icono: 'heart' },
+  { rol: 'abuelo', nombre: 'Abuelo que cuida', icono: 'heart' },
   { rol: 'padre', nombre: 'Papá', icono: 'user' },
   { rol: 'madre', nombre: 'Mamá', icono: 'user' },
   { rol: 'apoyo', nombre: 'Familiar de apoyo', icono: 'users' },
@@ -126,7 +128,7 @@ export function vistaFamilia() {
               ${orden.map((i) => tarjetaIntegrante(i, { yo: yo.id, gestiona }))}
             </ul>
             ${gestiona ? '' : html`
-              <p class="aviso aviso--info">${icono('info-circle')}<span>${cuidadora ? `${cuidadora.nombre} puede` : 'Quien cuida puede'} invitar a más familiares.</span></p>`}
+              <p class="aviso aviso--info">${icono('info-circle')}<span>${cuidadora ? `${cuidadora.nombre} y los padres pueden` : 'Quien cuida y los padres pueden'} invitar a más familiares.</span></p>`}
           </section>
 
           <aside class="lateral" aria-label="Datos de ${familia.menor.nombre}">
@@ -366,7 +368,7 @@ export function vistaInvitar() {
       seccion: 'familia',
       contenido: html`
         <div class="pantalla pantalla--flujo">
-          ${cabecera('Invitar familiar', `Solo ${cuidadora?.nombre ?? 'quien cuida'} puede invitar a más familiares. Así sabe siempre quién ve lo que pasa con ${menor()}.`)}
+          ${cabecera('Invitar familiar', `Solo ${cuidadora?.nombre ?? 'quien cuida'} y los padres pueden invitar a más familiares. Así sabe siempre quién ve lo que pasa con ${menor()}.`)}
           <p><a class="boton boton--secundario" href="#/familia">${icono('arrow-left')}Volver a la familia</a></p>
         </div>`,
     };
