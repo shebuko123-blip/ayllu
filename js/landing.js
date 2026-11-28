@@ -40,41 +40,4 @@ const observador = new IntersectionObserver((entradas) => {
 }, { rootMargin: '-45% 0px -50% 0px' });
 for (const seccion of document.querySelectorAll('.landing-main section[id]')) observador.observe(seccion);
 
-// Menú plegable (< 1280 px): el botón dice "Menú" o "Cerrar"; Esc, un enlace o un clic fuera lo cierran
-const barra = document.querySelector('.barra');
-const botonMenu = $('menu-boton');
-const menu = $('landing-nav');
-const escritorio = matchMedia('(min-width: 80em)');
-
-function abrirMenu(abrir) {
-  menu.classList.toggle('abierta', abrir);
-  botonMenu.setAttribute('aria-expanded', String(abrir));
-  $('menu-boton-texto').textContent = abrir ? 'Cerrar' : 'Menú';
-}
-
-botonMenu.addEventListener('click', () => abrirMenu(botonMenu.getAttribute('aria-expanded') !== 'true'));
-menu.addEventListener('click', (evento) => { if (evento.target.closest('a')) abrirMenu(false); });
-document.addEventListener('keydown', (evento) => {
-  if (evento.key === 'Escape' && menu.classList.contains('abierta')) {
-    abrirMenu(false);
-    botonMenu.focus();
-  }
-});
-document.addEventListener('click', (evento) => {
-  if (menu.classList.contains('abierta') && !barra.contains(evento.target)) abrirMenu(false);
-});
-// Al pasar a escritorio el menú se muestra en la barra: se reinicia el estado del botón
-escritorio.addEventListener('change', () => {
-  const focoEnMenu = menu.contains(document.activeElement);
-  abrirMenu(false);
-  if (!escritorio.matches && focoEnMenu) botonMenu.focus();
-});
-
-// Alto real de la barra fija: así el foco y los saltos a secciones no quedan debajo (WCAG 2.4.11)
-new ResizeObserver(() => raiz.style.setProperty('--alto-barra', `${barra.offsetHeight}px`)).observe(barra);
-
-// "Saltar al contenido": el foco va al <main>
-document.querySelector('.saltar').addEventListener('click', (evento) => {
-  evento.preventDefault();
-  $('contenido').focus();
-});
+// El menú, el alto de la barra y "Saltar al contenido" viven en menu-landing.js (script clásico)
