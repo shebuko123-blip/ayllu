@@ -1418,7 +1418,7 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .resumen__titulo { font-weight: 700; }
 .resumen__texto { color: var(--ink-muted); white-space: pre-line; }
 
-/* Acciones del paso: la principal a la derecha; abajo y siempre a la vista en pantallas táctiles */
+/* Acciones del paso: la principal a la derecha; al final del paso, no fijas (así no tapan el formulario en móvil) */
 .flujo__acciones {
   display: flex;
   flex-wrap: wrap-reverse;
@@ -1434,17 +1434,7 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
   /* Dentro del flujo se oculta la barra inferior: la persona no sale por accidente */
   body[data-flujo] .secciones { display: none; }
   body[data-flujo] main { padding-block-end: var(--space-8); }
-  body[data-flujo] .toasts { inset-block-end: calc(var(--space-24) + var(--space-8)); }
-  /* Solo en flujos sin barra inferior: si no, quedaría debajo de ella */
-  body[data-flujo] .flujo__acciones {
-    position: sticky;
-    inset-block-end: 0;
-    z-index: 5;
-    margin-inline: calc(-1 * var(--gutter));
-    padding: var(--space-3) var(--gutter) calc(var(--space-3) + env(safe-area-inset-bottom));
-    background: var(--surface);
-    box-shadow: 0 -0.25rem 1rem rgb(42 33 28 / 0.06);
-  }
+  body[data-flujo] .toasts { inset-block-end: calc(var(--space-6) + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 39.999em) {
   .flujo__acciones { flex-direction: column-reverse; align-items: stretch; }
