@@ -770,6 +770,44 @@ export function restaurarEjemplo() {
   emitir('local');
 }
 
+// --- Escenarios para las pruebas de usabilidad ---------------------------------
+// El moderador abre la landing con ?escenario=abuela|papa|apoyo antes de entregar el equipo.
+// Cada escenario parte de cero (datos de ejemplo y preferencias por defecto), así lo que hizo
+// un participante no le aparece al siguiente, y deja elegida la persona de esa pestaña.
+
+const CLAVE_ESCENARIO = 'ayllu:escenario';
+export const ESCENARIOS = ['abuela', 'papa', 'apoyo'];
+export const CODIGO_PRUEBA = 'FAM347';   // invitación pendiente del escenario "apoyo"
+
+export function prepararEscenario(nombre) {
+  if (!ESCENARIOS.includes(nombre)) return false;
+  estado = crearDatosEjemplo();   // preferencias por defecto: la letra vuelve a "Normal"
+  if (nombre === 'apoyo') {
+    // Carmen (tía) tiene una invitación pendiente; Rosa ya le había enviado tres situaciones,
+    // dos de ellas importantes, para que tenga qué consultar después de unirse
+    estado.integrantes.push({
+      id: 'carmen', nombre: 'Carmen', rol: 'apoyo', color: 'secondary', estado: 'invitado',
+      invitacion: { codigo: CODIGO_PRUEBA, por: 'rosa', fecha: haceTiempo({ dias: 1 }) },
+    });
+    for (const s of estado.situaciones) {
+      if (['s-fiebre', 's-caida', 's-utiles'].includes(s.id)) s.enviadaA.push('carmen');
+    }
+  }
+  persistir(estado);
+  try {
+    sessionStorage.setItem(CLAVE_ESCENARIO, nombre);
+    if (nombre === 'papa') sessionStorage.setItem(CLAVE_USUARIO, 'jorge');
+    else sessionStorage.setItem(CLAVE_USUARIO, 'rosa');
+  } catch { /* sin sessionStorage */ }
+  emitir('local');
+  return true;
+}
+
+/** En una prueba (escenario) se ocultan "Ver como" y "Restaurar ejemplo". */
+export function enPrueba() {
+  try { return Boolean(sessionStorage.getItem(CLAVE_ESCENARIO)); } catch { return false; }
+}
+
 // --- Datos de ejemplo ------------------------------------------------------
 // Fechas relativas al momento de cargar (D9): "hoy" y "ayer" siempre tienen sentido.
 

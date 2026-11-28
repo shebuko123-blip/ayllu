@@ -4,7 +4,7 @@
 import {
   leer, suscribir, usuarioActivo, usuarioActivoId, verComo, personasDemo,
   preferencias, guardarPreferencia, integrante,
-  avisosPara, avisosNuevos, marcarAvisosVistos, eventosRecientes,
+  avisosPara, avisosNuevos, marcarAvisosVistos, eventosRecientes, enPrueba,
 } from './store.js';
 import { definirRuta, definirNoEncontrada, iniciarRouter, refrescar } from './router.js';
 import {
@@ -233,6 +233,13 @@ for (const panel of document.querySelectorAll('.panel[popover]')) {
 $('boton-ayuda').addEventListener('click', () => $('dialogo-ayuda').showModal());
 
 // --- Restaurar la familia de ejemplo --------------------------------------------------------
+
+// En una prueba de usabilidad (escenario abierto desde la landing) no se puede cambiar de
+// persona ni restaurar: el participante no sale por accidente del papel que le tocó
+if (enPrueba()) {
+  $('opciones-persona').closest('.panel__seccion').hidden = true;
+  $('boton-restaurar').closest('li').hidden = true;
+}
 
 $('boton-restaurar').addEventListener('click', () => {
   $('panel-persona').hidePopover();

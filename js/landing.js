@@ -2,7 +2,16 @@
 // Deja probar la letra y el contraste aquí mismo (HU41, HU42). Usa las mismas preferencias
 // que la demo (ayllu:v1), así lo elegido se mantiene al entrar a la app.
 
-import { preferencias, guardarPreferencia, suscribir } from './store.js';
+import { preferencias, guardarPreferencia, suscribir, prepararEscenario } from './store.js';
+
+// Pruebas de usabilidad: el moderador abre index.html?escenario=abuela|papa|apoyo. Se preparan
+// los datos y se quita el parámetro de la dirección, para que el participante vea la landing
+// normal y que recargar la página no borre lo que va haciendo.
+const escenario = new URLSearchParams(location.search).get('escenario');
+if (escenario) {
+  prepararEscenario(escenario);
+  history.replaceState(null, '', location.pathname + location.hash);
+}
 
 const raiz = document.documentElement;
 const $ = (id) => document.getElementById(id);

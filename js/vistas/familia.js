@@ -6,7 +6,7 @@
 
 import {
   leer, usuarioActivo, usuarioActivoId, integrante, puedeInvitar, invitarFamiliar, cancelarInvitacion,
-  guardarMenor, restaurarEjemplo,
+  guardarMenor, restaurarEjemplo, enPrueba,
 } from '../store.js';
 import { refrescar } from '../router.js';
 import {
@@ -524,7 +524,7 @@ export function vistaCuenta() {
                 <span><strong>Entrar con un código de invitación</strong><span class="opcion-enlace__texto">Si alguien de la familia le envió un código.</span></span>
               </a>
             </li>
-            <li>
+            <li ${enPrueba() ? 'hidden' : ''}>
               <button type="button" class="opcion-enlace" id="cuenta-restaurar">
                 ${icono('refresh')}
                 <span><strong>Restaurar familia de ejemplo</strong><span class="opcion-enlace__texto">Vuelve la familia Collantes y se borra lo que registró.</span></span>
