@@ -2,7 +2,9 @@
 // Deja probar la letra y el contraste aquí mismo (HU41, HU42). Usa las mismas preferencias
 // que la demo (ayllu:v1), así lo elegido se mantiene al entrar a la app.
 
-import { preferencias, guardarPreferencia, suscribir, prepararEscenario } from './store.js';
+import {
+  preferencias, guardarPreferencia, suscribir, prepararEscenario, escenarioActual, invitacionPorCodigo, CODIGO_PRUEBA,
+} from './store.js';
 
 // Pruebas de usabilidad: el moderador abre index.html?escenario=abuela|papa|apoyo. Se preparan
 // los datos y se quita el parámetro de la dirección, para que el participante vea la landing
@@ -11,6 +13,14 @@ const escenario = new URLSearchParams(location.search).get('escenario');
 if (escenario) {
   prepararEscenario(escenario);
   history.replaceState(null, '', location.pathname + location.hash);
+}
+
+// Escenario de apoyo: Carmen todavía no es parte de la familia, así que "Probar AYLLU" la lleva
+// a escribir su código en vez de entrar como Rosa. Una vez que acepta, entra como ella misma.
+if (escenarioActual() === 'apoyo' && invitacionPorCodigo(CODIGO_PRUEBA)) {
+  for (const enlace of document.querySelectorAll('a[href="app.html#/inicio"]')) {
+    enlace.href = 'app.html#/invitacion';
+  }
 }
 
 const raiz = document.documentElement;

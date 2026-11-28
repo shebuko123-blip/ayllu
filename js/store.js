@@ -804,6 +804,11 @@ export function prepararEscenario(nombre) {
   return true;
 }
 
+/** Escenario de la prueba en curso en esta pestaña ("abuela", "papa", "apoyo") o null. */
+export function escenarioActual() {
+  try { return sessionStorage.getItem(CLAVE_ESCENARIO); } catch { return null; }
+}
+
 /** En una prueba (escenario) se ocultan "Ver como" y "Restaurar ejemplo". */
 export function enPrueba() {
   try { return Boolean(sessionStorage.getItem(CLAVE_ESCENARIO)); } catch { return false; }
