@@ -791,7 +791,10 @@ export function prepararEscenario(nombre) {
       invitacion: { codigo: CODIGO_PRUEBA, por: 'rosa', fecha: haceTiempo({ dias: 1 }) },
     });
     for (const s of estado.situaciones) {
-      if (['s-fiebre', 's-caida', 's-utiles'].includes(s.id)) s.enviadaA.push('carmen');
+      if (!['s-fiebre', 's-caida', 's-utiles'].includes(s.id)) continue;
+      s.enviadaA.push('carmen');
+      // El hilo también dice que se la envió a Carmen ("Rosa la envió a Jorge y Carmen")
+      s.eventos.find((e) => e.tipo === 'enviada')?.a?.push('carmen');
     }
   }
   persistir(estado);
