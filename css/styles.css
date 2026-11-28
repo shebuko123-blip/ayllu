@@ -16,6 +16,7 @@
   --ink-muted: #5C4F45;
   --border: #E6D9C7;
   --border-strong: #8C7B6E;
+  --border-medium: #CBC4BE;   /* tarjetas de la landing sobre crema y arena */
 
   /* Color · acento 10 % */
   --primary: #B5462A;
@@ -93,7 +94,7 @@
   --register-size: 3.75rem;   /* botón central "Registrar" en móvil */
   --content-max: 70rem;
   --reading-max: 42.5rem;
-  --gutter: var(--space-4);
+  --gutter: 1.333rem;         /* 24 px en móvil con letra normal */
 
   /* Movimiento */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -523,9 +524,17 @@ main:focus { outline: none; }
   .logo span { font-size: 1.333rem; }
   .logo img { inline-size: 1.75rem; block-size: 1.75rem; }
   .acciones .boton-barra {
-    min-inline-size: 2.667rem;   /* 48 px con letra normal; crece con la letra */
+    min-inline-size: 48px;
     padding-inline: 0.125rem;
   }
+  /* Como en la barra inferior: el nombre de cada herramienta se queda en 16 px y el ícono en
+     28 px aunque la letra sea "Grande" o "Muy grande". Así la barra sigue en una sola fila
+     (en dos filas, entre las dos barras se comían media pantalla del teléfono) */
+  .acciones .boton-barra { font-size: 16px; }
+  .acciones .boton-barra .icono { inline-size: min(1.333rem, 24px); block-size: min(1.333rem, 24px); }
+  .acciones .boton-aa__letras { font-size: 20px; }
+  .acciones .avatar { inline-size: 26px; block-size: 26px; font-size: 15px; }
+  .logo img { inline-size: min(1.75rem, 32px); block-size: min(1.75rem, 32px); }
 
   /* Barra inferior: cada espacio mide lo que su etiqueta, para que "Situaciones"
      quepa en una línea. La etiqueta se queda en 16 px (el mínimo) aunque la letra
@@ -547,7 +556,9 @@ main:focus { outline: none; }
   /* Etiquetas en peso normal (la activa en negrita): ocupan menos y dejan aire entre una y otra */
   .seccion, .registrar-inferior { font-weight: 400; }
   .seccion[aria-current="page"] { background: transparent; border-block-start-color: transparent; color: var(--secondary-deep); font-weight: 700; }
-  .seccion .icono { box-sizing: content-box; padding: 2px 10px; border-radius: var(--radius-pill); }
+  /* El ícono tampoco crece más allá de 28 px: con letra "Muy grande" ensanchaba cada espacio
+     y las etiquetas quedaban pegadas entre sí y al borde de la pantalla */
+  .seccion .icono { box-sizing: content-box; inline-size: min(1.5rem, 28px); block-size: min(1.5rem, 28px); padding: 2px 8px; border-radius: var(--radius-pill); }
   .seccion[aria-current="page"] .icono { background: var(--secondary-tint); }
   html[data-contrast="alto"] .seccion[aria-current="page"] .icono { outline: 2px solid var(--secondary-deep); }
   .seccion:hover { background: transparent; }
@@ -560,6 +571,9 @@ main:focus { outline: none; }
   :root { --etiqueta-inferior: 15px; --register-size: min(3.75rem, 56px); }
   .secciones__lista { padding-inline: 0.125rem; }
   .seccion, .registrar-inferior { padding-inline: 0; min-inline-size: 48px; }
+  /* La barra superior sigue en una fila: margen de 16 px y logo de 44 px solo aquí */
+  .barra__fila { padding-inline: 16px; }
+  .barra .logo { min-inline-size: 44px; }
 }
 
 /* Pantallas angostas: solo el símbolo del logo ("ayllu" sigue como nombre accesible) */
@@ -881,6 +895,25 @@ dialog:modal::backdrop {
 .opcion-letra__muestra--normal { font-size: 1.25rem; }
 .opcion-letra__muestra--grande { font-size: 1.6rem; }
 .opcion-letra__muestra--muy-grande { font-size: 2rem; }
+/* Si las tres cajas no caben lado a lado (pantalla angosta o letra "Muy grande"), van una
+   debajo de otra como filas: la muestra a la izquierda y el nombre a la derecha. El umbral
+   está en rem, así que se ajusta solo al tamaño de letra. */
+.accesible__prueba, .panel__seccion { container-type: inline-size; }
+@container (max-width: 17rem) {
+  .opciones-letra { grid-template-columns: minmax(0, 1fr); }
+  .opcion-letra__caja {
+    grid-template-columns: 3rem minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    align-content: center;
+    gap: var(--space-3);
+    min-block-size: 3.5rem;
+    padding: var(--space-2) var(--space-4);
+    text-align: start;
+  }
+  .opcion-letra__muestra { justify-self: center; }
+  .opcion-letra__nombre { font-size: var(--fs-body); }
+}
 .opcion-letra input:focus-visible + .opcion-letra__caja { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* Leyendas de grupos de opciones */
@@ -1356,7 +1389,18 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 }
 @keyframes grabador-pulso { 50% { box-shadow: 0 0 0 0.75rem var(--primary-tint); } }
 
-.campo-importante { padding: var(--space-4) var(--space-6); }
+/* Dos interruptores en la misma tarjeta: separados por aire y una línea, y cada interruptor
+   alineado con su nombre (no con el centro de una ayuda de varias líneas) */
+.campo-importante { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-6); }
+.campo-importante .interruptor { align-items: flex-start; }
+/* Si al lado del interruptor el texto quedaría muy angosto (letra grande en un teléfono),
+   el interruptor pasa debajo del texto en vez de apretarlo */
+.interruptor { flex-wrap: wrap; row-gap: var(--space-3); }
+.interruptor > span { flex: 1 1 10rem; }
+.campo-importante .interruptor + .interruptor {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid color-mix(in srgb, var(--secondary) 30%, transparent);
+}
 .campo-importante .icono { color: var(--secondary-deep); vertical-align: -0.2em; }
 
 /* Resumen del paso 3 */
@@ -1855,12 +1899,40 @@ html[data-contrast="alto"] .menu-boton { border-color: var(--ink); }
     box-shadow: var(--shadow-floating);
   }
   .js .landing-nav.abierta { display: block; }
-  .js .landing-nav ul { flex-direction: column; align-items: stretch; }
+  .js .landing-nav ul { flex-direction: column; align-items: stretch; gap: 0; }
+  /* Cada enlace separado por una línea, para que se lean como opciones distintas */
+  .js .landing-nav li:not(.landing-nav__accion) { border-block-end: 1px solid var(--border); }
+  /* Con el menú abierto, la página de atrás se oscurece: el menú se distingue del contenido
+     (un clic en el velo cierra el menú, landing.js) */
+  body.landing:has(.landing-nav.abierta)::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    background: rgb(42 33 28 / 0.45);
+  }
   /* El enlace ocupa todo el ancho, pero su texto queda alineado con el logo y el contenido */
   .js .landing-nav a:not(.boton) { min-block-size: 3.25rem; margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
   .js .landing-nav__accion { margin-block-start: var(--space-3); }
   .js .landing-nav__accion .boton { inline-size: 100%; }
-  @media (min-width: 40em) { .js .landing-nav__accion .boton { inline-size: auto; } }
+  /* Desde 640 px los enlaces van en dos columnas: el menú mide casi la mitad de alto y entra
+     completo también con el teléfono echado o en ventanas bajas */
+  @media (min-width: 40em) {
+    .js .landing-nav ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
+    .js .landing-nav__accion { grid-column: 1 / -1; }
+    .js .landing-nav__accion .boton { inline-size: auto; }
+  }
+  /* Pantallas bajas: enlaces de 48 px (el mínimo táctil) en vez de 58 px */
+  @media (max-height: 40em) {
+    .js .landing-nav { padding-block: var(--space-2) var(--space-3); }
+    .js .landing-nav a:not(.boton) { min-block-size: var(--touch-min); }
+    .js .landing-nav__accion { margin-block-start: var(--space-2); }
+  }
+  /* Teléfono echado: "Probar AYLLU" ocupa el sexto lugar de la cuadrícula en vez de una fila
+     propia, para que entre completo aun con letra "Muy grande" */
+  @media (min-width: 40em) and (max-height: 40em) {
+    .js .landing-nav__accion { grid-column: auto; align-self: center; margin-block: var(--space-1); }
+  }
   html[data-contrast="alto"].js .landing-nav { border-block-end: 2px solid var(--ink); }
 }
 @media (max-width: 79.999em) and (prefers-reduced-motion: no-preference) {
@@ -1887,6 +1959,10 @@ html[data-contrast="alto"] .menu-boton { border-color: var(--ink); }
 
 /* La landing va de borde a borde: cada sección pone su propio fondo y centra su contenido */
 .landing-main { max-inline-size: none; padding: 0; }
+/* Borde de las tarjetas de la landing: el --border de la app casi no se ve sobre crema y arena */
+.landing { --borde-landing: var(--border-medium); }
+.landing .paso-l, .landing .flotante, .landing .persona-equipo { border-color: var(--borde-landing); }
+html[data-contrast="alto"] .landing { --borde-landing: var(--ink); }
 @media (prefers-reduced-motion: no-preference) {
   html:has(body.landing) { scroll-behavior: smooth; }
 }
@@ -2045,8 +2121,7 @@ html[data-contrast="alto"] .flotante { border: 2px solid var(--ink); }
   align-content: start;
   gap: var(--space-2);
   padding: var(--space-6);
-  border: 1px solid var(--border);
-  border-block-start: 6px solid var(--secondary);
+  border: 1px solid var(--borde-landing);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
@@ -2139,13 +2214,12 @@ html[data-contrast="alto"] .flotante { border: 2px solid var(--ink); }
   display: grid;
   gap: var(--space-2);
   padding: var(--space-6);
-  border: 1px solid var(--border);
-  border-inline-start: 6px solid var(--secondary);
+  border: 1px solid var(--borde-landing);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
 .hallazgo__numero {
-  color: var(--secondary-tint);
+  color: var(--border-strong);   /* ≥ 3:1 sobre blanco (texto grande) */
   font-family: var(--font-display);
   font-variation-settings: 'SOFT' 50;
   font-weight: 600;
@@ -2157,7 +2231,6 @@ html[data-contrast="alto"] .flotante { border: 2px solid var(--ink); }
   .hallazgo { padding-inline-end: calc(var(--space-6) + 3rem); }
   .hallazgo__numero { position: absolute; inset-block-start: var(--space-4); inset-inline-end: var(--space-6); }
 }
-html[data-contrast="alto"] .hallazgo__numero { color: var(--border-strong); }
 .hallazgo__que { font-weight: 700; }
 .hallazgo__como { color: var(--ink-muted); }
 
@@ -2215,15 +2288,19 @@ html[data-contrast="alto"] .cierre-l { border: 2px solid var(--ink); }
 /* --- Movimiento: suave, corto y solo si la persona no pidió reducirlo */
 @media (prefers-reduced-motion: no-preference) {
   .landing .boton { transition-property: background-color, color, border-color, translate; }
-  .landing .boton:hover { translate: 0 -2px; }
-
   .dato, .paso-l, .segmento, .hallazgo, .persona-equipo {
     transition: translate var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
   }
+  .paso-l__captura img { transition: translate 400ms var(--ease-out); }
+}
+/* Solo con mouse: en pantallas táctiles el "hover" se queda pegado después de tocar */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .landing .boton:hover { translate: 0 -2px; }
   .dato:hover, .paso-l:hover, .segmento:hover, .hallazgo:hover, .persona-equipo:hover { translate: 0 -4px; }
   .dato:hover, .paso-l:hover, .hallazgo:hover, .persona-equipo:hover { border-color: var(--border-strong); }
-  .paso-l__captura img { transition: translate 400ms var(--ease-out); }
   .paso-l:hover .paso-l__captura img { translate: 0 -0.5rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
 
   /* Entrada del hero, una sola vez */
   .hero__texto > *, .hero__foto, .flotante--situacion, .flotante--estado {
@@ -2241,12 +2318,73 @@ html[data-contrast="alto"] .cierre-l { border: 2px solid var(--ink); }
     .revelar {
       animation: aparecer linear both;
       animation-timeline: view();
-      animation-range: entry 0% entry 60%;
+      /* Un tramo fijo de 8rem: con un porcentaje, los bloques altos (como los pasos con la
+         captura del celular) seguían medio transparentes durante media pantalla en el teléfono */
+      animation-range: entry 0 entry 8rem;
     }
   }
 }
 @keyframes aparecer {
   from { opacity: 0; translate: 0 1.25rem; }
+}
+
+/* Móvil: el relleno de las tarjetas no crece con la letra (con "Muy grande" llegaba a 33 px
+   y le quitaba ancho al texto); el margen de la página sí crece. Va al final para ganarle
+   a las reglas de cada componente. */
+@media (max-width: 39.999em) {
+  .tarjeta, .tarjeta-situacion, .columna-acuerdos__cabecera,
+  .dato, .segmento, .hallazgo, .cierre-l { padding: min(var(--space-6), 24px); }
+}
+
+/* Tarjetas de ícono + texto: cuando el espacio no alcanza (teléfono o letra "Grande" y
+   "Muy grande"), el ícono o la inicial pasa ARRIBA del texto y el texto usa todo el ancho.
+   Los umbrales están en rem, así que cambian solos con el tamaño de letra. */
+.equipo, .accesible__lista, .hero__visual, .aprendimos__visual, .accesos > li { container-type: inline-size; }
+.equipo { justify-content: center; }
+
+/* Equipo (landing): de píldoras a tarjetas con la inicial arriba; dos por fila y la tercera al centro */
+@container (max-width: 36rem) {
+  .persona-equipo {
+    flex: 0 1 calc(50% - var(--space-4) / 2);
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-3);
+    border-radius: var(--radius-lg);
+    text-align: center;
+    line-height: 1.3;
+  }
+}
+
+/* Accesibilidad (landing): el círculo con ícono encabeza cada punto */
+@container (max-width: 18rem) {
+  .accesible__lista li { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); align-items: start; }
+}
+
+/* Tarjetas flotantes con ícono (hero y "Lo que aprendimos") */
+@container (max-width: 22rem) {
+  .flotante:has(.icono-circulo) { grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--space-2); }
+}
+
+/* Accesos rápidos de Inicio: en mosaico (ícono arriba, nombre abajo) cuando la tarjeta es angosta */
+/* Columnas: 1, 2 o 4 (nunca 3 + 1 suelto) según el ancho disponible en rem */
+.bloque:has(> .accesos) { container-type: inline-size; }
+.accesos { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 18rem) { .accesos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 44rem) { .accesos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.accesos > li { display: grid; }
+@container (max-width: 12rem) {
+  .acceso { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--space-2); padding: var(--space-4); line-height: 1.3; }
+}
+
+/* Móvil (< 640 px): botones de ancho completo y títulos que llenan la línea. Con todo
+   alineado a la izquierda y los botones de ancho automático, el borde derecho quedaba
+   irregular y parecía tener más margen que el izquierdo (aunque los dos miden lo mismo).
+   Los enlaces con forma de botón (fantasma: "Cambiar", "Ver todas", "Volver") no cambian. */
+@media (max-width: 39.999em) {
+  main .boton:not(.boton--fantasma) { inline-size: 100%; }
+  h1, h2, h3, .display, .paso__titulo { text-wrap: pretty; }
 }
 
 /* 7. UTILIDADES ============================================================ */
