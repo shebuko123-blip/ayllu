@@ -79,6 +79,7 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
   // Versión escrita en paralelo (HU13)
   let reconocedor = null;
   let textoFinal = '';
+  let provisional = '';   // lo que aún no se confirmó: si nunca llega la versión final, se usa esta
   let falloTexto = false;
   let reconocedorTerminado = Promise.resolve();
   if (Reconocimiento) {
@@ -89,7 +90,7 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
     let avisarFin;
     reconocedorTerminado = new Promise((r) => { avisarFin = r; });
     reconocedor.onresult = (evento) => {
-      let provisional = '';
+      provisional = '';
       for (let i = evento.resultIndex; i < evento.results.length; i += 1) {
         const resultado = evento.results[i];
         if (resultado.isFinal) textoFinal += `${resultado[0].transcript.trim()} `;
@@ -99,9 +100,14 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
     };
     reconocedor.onerror = (evento) => {
       // "no-speech" solo significa silencio: se sigue escuchando
-      if (evento.error !== 'no-speech' && evento.error !== 'aborted') falloTexto = true;
+      if (evento.error !== 'no-speech' && evento.error !== 'aborted') {
+        falloTexto = true;
+        console.warn('AYLLU · no se pudo pasar la voz a texto:', evento.error);
+      }
     };
     reconocedor.onend = () => {
+      // Lo que quedó sin confirmar al cortarse no se pierde
+      if (provisional.trim()) { textoFinal += `${provisional.trim()} `; provisional = ''; }
       // Chrome corta el reconocimiento tras un silencio: mientras se graba, se retoma
       if (!terminado && !falloTexto) {
         try { reconocedor.start(); return; } catch { /* ya no se puede: se termina */ }
@@ -120,11 +126,11 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
     for (const pista of flujo.getTracks()) pista.stop();
     if (cancelado) return;
     const duracion = Math.round((performance.now() - inicio) / 1000);
-    // Se espera un momento a que llegue el último pedazo de texto
-    await Promise.race([reconocedorTerminado, new Promise((r) => setTimeout(r, 1500))]);
+    // Se espera a que llegue el último pedazo de texto (Chrome lo procesa en línea y puede tardar)
+    await Promise.race([reconocedorTerminado, new Promise((r) => setTimeout(r, 5000))]);
     const blob = new Blob(partes, { type: grabadora.mimeType || 'audio/webm' });
     const url = await comoDataUrl(blob);
-    const texto = textoFinal.trim();
+    const texto = `${textoFinal}${provisional}`.trim();
     alTerminar?.({
       url,
       duracion,
