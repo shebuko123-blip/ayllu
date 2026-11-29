@@ -20,7 +20,7 @@ import {
 } from '../ui.js';
 import { fechaHumana, fechaDelDia, iso } from '../fechas.js';
 import {
-  puedeGrabar, puedeTranscribir, empezarGrabacion, MAX_SEGUNDOS, MIN_SEGUNDOS, duracionTexto, duracionHablada, mensajeErrorMicrofono,
+  puedeGrabar, puedeTranscribir, empezarGrabacion, dictar, MAX_SEGUNDOS, MIN_SEGUNDOS, duracionTexto, duracionHablada, mensajeErrorMicrofono,
   puedeLeer, leerEnVoz, enFrases, pausarLectura, seguirLectura, detenerLectura, cambiarVelocidad, velocidadActual,
   estadoLectura, escucharLectura, VELOCIDADES,
 } from '../voz.js';
@@ -512,6 +512,10 @@ function grabador() {
           <p class="campo__ayuda" id="transcripcion-ayuda">${borrador.sinTexto ? 'Si quiere, escriba aquí lo que dice su nota.' : 'Revise que el texto diga lo que usted dijo.'}</p>
           <textarea id="transcripcion" name="transcripcion" class="entrada entrada--larga" rows="4" maxlength="2000"
             aria-describedby="transcripcion-ayuda">${borrador.transcripcion}</textarea>
+          ${borrador.sinTexto === 'fallo' ? html`
+            <p class="campo__ayuda">¿Prefiere no escribir? Toque «Dictar», diga otra vez lo que pasó y toque «Terminar».</p>
+            <p><button type="button" class="boton boton--secundario" id="boton-dictar" data-accion="dictar">${dictado
+              ? html`${icono('player-stop')}Terminar de dictar` : html`${icono('microphone')}Dictar`}</button></p>` : ''}
         </div>` : ''}
     </section>`;
 }
@@ -523,6 +527,28 @@ function mostrarTiempo() {
 }
 
 let reloj = 0;
+let dictado = null;   // { detener } mientras se dicta el texto de una nota sin transcripción
+
+/** HU13 CA05: la nota quedó sin texto; se dice otra vez y solo se pasa a texto (sin grabar). */
+function alternarDictado() {
+  if (dictado) { dictado.detener(); return; }
+  const campo = document.getElementById('transcripcion');
+  const antes = campo.value.trim();
+  const unir = (texto) => [antes, texto].filter(Boolean).join(' ');
+  dictado = dictar({
+    alTexto: (texto) => { campo.value = unir(texto); },
+    alTerminar: (texto) => {
+      dictado = null;
+      if (!borrador) return;
+      borrador.transcripcion = unir(texto);
+      refrescar();
+      document.getElementById('transcripcion')?.focus();
+      anunciar(texto ? 'Listo. Revise que el texto diga lo que usted dijo.' : 'No se entendió. Puede intentarlo otra vez o escribirlo.');
+    },
+  });
+  pintar(document.getElementById('boton-dictar'), html`${icono('player-stop')}Terminar de dictar`);
+  anunciar('Hable ahora. Cuando termine, toque «Terminar de dictar».');
+}
 
 async function grabar() {
   detenerReproductor();
@@ -587,6 +613,7 @@ function detenerGrabacion() {
 /** Al salir del flujo o cambiar de pantalla, el micrófono se apaga y no se guarda nada a medias. */
 function cancelarGrabacion() {
   clearInterval(reloj);
+  dictado?.detener();
   grabacion?.cancelar();
   grabacion = null;
   detenerReproductor();
@@ -990,6 +1017,7 @@ export function vistaRegistrar({ query }) {
         if (boton.dataset.accion === 'grabar') grabar();
         else if (boton.dataset.accion === 'detener-grabacion') detenerGrabacion();
         else if (boton.dataset.accion === 'escuchar-nota') escucharNota(boton);
+        else if (boton.dataset.accion === 'dictar') alternarDictado();
         else if (boton.dataset.accion === 'descartar-nota') descartarNota();
         else if (boton.dataset.accion === 'atras') { cancelarGrabacion(); irAPaso(borrador.paso - 1); }
         else if (boton.dataset.accion === 'cancelar') cancelar();

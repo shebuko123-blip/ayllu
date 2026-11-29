@@ -82,6 +82,14 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
   let provisional = '';   // lo que aún no se confirmó: si nunca llega la versión final, se usa esta
   let falloTexto = false;
   let reconocedorTerminado = Promise.resolve();
+  let pista = null;
+  let avisarFinReconocedor = () => {};
+  const iniciarReconocedor = () => {
+    if (pista) {
+      try { reconocedor.start(pista); return true; } catch { /* sin soporte para la pista */ }
+    }
+    try { reconocedor.start(); return true; } catch { falloTexto = true; avisarFinReconocedor(); return false; }
+  };
   if (Reconocimiento) {
     reconocedor = new Reconocimiento();
     reconocedor.lang = 'es-PE';
@@ -89,13 +97,17 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
     reconocedor.interimResults = true;
     let avisarFin;
     reconocedorTerminado = new Promise((r) => { avisarFin = r; });
+    avisarFinReconocedor = () => avisarFin();
+    // En el celular, Chrome vuelve a mandar resultados ya confirmados: se recalcula la sesión
+    // completa en cada evento en vez de ir sumando, así ninguna frase sale repetida
     reconocedor.onresult = (evento) => {
+      let confirmado = '';
       provisional = '';
-      for (let i = evento.resultIndex; i < evento.results.length; i += 1) {
-        const resultado = evento.results[i];
-        if (resultado.isFinal) textoFinal += `${resultado[0].transcript.trim()} `;
+      for (const resultado of evento.results) {
+        if (resultado.isFinal) confirmado += `${resultado[0].transcript.trim()} `;
         else provisional += resultado[0].transcript;
       }
+      provisional = `${confirmado}${provisional}`;
       alTexto?.(`${textoFinal}${provisional}`.trim());
     };
     reconocedor.onerror = (evento) => {
@@ -110,11 +122,15 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
       if (provisional.trim()) { textoFinal += `${provisional.trim()} `; provisional = ''; }
       // Chrome corta el reconocimiento tras un silencio: mientras se graba, se retoma
       if (!terminado && !falloTexto) {
-        try { reconocedor.start(); return; } catch { /* ya no se puede: se termina */ }
+        if (iniciarReconocedor()) return;
       }
       avisarFin();
     };
-    try { reconocedor.start(); } catch { falloTexto = true; avisarFin(); }
+    // En el celular, el micrófono no se puede abrir dos veces a la vez: si el navegador lo permite,
+    // la transcripción escucha la misma pista que se está grabando
+    // (solo en pantallas táctiles: en la computadora ya funciona con su propio micrófono)
+    if (matchMedia('(pointer: coarse)').matches) pista = flujo.getAudioTracks()[0];
+    iniciarReconocedor();
   }
 
   grabadora.ondataavailable = (evento) => { if (evento.data.size) partes.push(evento.data); };
@@ -155,6 +171,37 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
   function cancelar() { cancelado = true; parar(); }
 
   return { detener, cancelar, inicio };
+}
+
+/**
+ * Dictado sin grabar audio (HU13 CA05): si la transcripción falló durante la nota (pasa en
+ * algunos celulares, donde grabar y transcribir a la vez se estorban), la persona lo dice otra vez
+ * y solo se pasa a texto. alTexto(texto) mientras habla; alTerminar(texto) al final.
+ */
+export function dictar({ alTexto, alTerminar } = {}) {
+  const reconocedor = new Reconocimiento();
+  reconocedor.lang = 'es-PE';
+  reconocedor.continuous = true;
+  reconocedor.interimResults = true;
+  let acumulado = '';
+  let sesion = '';
+  let terminado = false;
+  reconocedor.onresult = (evento) => {
+    sesion = [...evento.results].map((r) => r[0].transcript.trim()).join(' ');
+    alTexto?.(`${acumulado}${sesion}`.trim());
+  };
+  reconocedor.onerror = (evento) => {
+    if (evento.error !== 'no-speech' && evento.error !== 'aborted') terminado = true;
+  };
+  reconocedor.onend = () => {
+    if (sesion) { acumulado += `${sesion} `; sesion = ''; }
+    if (!terminado) {
+      try { reconocedor.start(); return; } catch { /* se termina */ }
+    }
+    alTerminar?.(acumulado.trim());
+  };
+  reconocedor.start();
+  return { detener() { terminado = true; try { reconocedor.stop(); } catch { alTerminar?.(acumulado.trim()); } } };
 }
 
 /** Explica en palabras simples por qué no se pudo grabar (heurística 9). */
