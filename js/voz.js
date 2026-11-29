@@ -41,40 +41,10 @@ function comoDataUrl(blob) {
  *   transcripcion es null si no se pudo pasar a texto; sinTexto dice por qué ("no-disponible" o "fallo").
  */
 export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
-  const flujo = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true },
-  });
-
-  let grabadora;
-  try {
-    grabadora = new MediaRecorder(flujo, { audioBitsPerSecond: 32000 });
-  } catch {
-    grabadora = new MediaRecorder(flujo);
-  }
-
-  const partes = [];
-  const inicio = performance.now();
+  // En el celular (Chrome en Android) el micrófono no se comparte: si la grabación lo toma primero,
+  // la transcripción se queda sin audio. Por eso ahí la transcripción empieza antes que la grabación.
+  const tactil = matchMedia('(pointer: coarse)').matches;
   let terminado = false;
-  let porTiempo = false;
-
-  // Nivel de volumen (una barra simple; sin animación propia)
-  let contexto = null;
-  let cuadro = 0;
-  try {
-    contexto = new AudioContext();
-    const analizador = contexto.createAnalyser();
-    analizador.fftSize = 512;
-    contexto.createMediaStreamSource(flujo).connect(analizador);
-    const muestras = new Uint8Array(analizador.fftSize);
-    const medir = () => {
-      analizador.getByteTimeDomainData(muestras);
-      let suma = 0;
-      for (const m of muestras) suma += ((m - 128) / 128) ** 2;
-      alNivel?.(Math.min(1, Math.sqrt(suma / muestras.length) * 4));
-      cuadro = requestAnimationFrame(medir);
-    };
-    medir();
-  } catch { /* sin barra de nivel: la grabación sigue igual */ }
 
   // Versión escrita en paralelo (HU13)
   let reconocedor = null;
@@ -82,15 +52,12 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
   let provisional = '';   // lo que aún no se confirmó: si nunca llega la versión final, se usa esta
   let falloTexto = false;
   let reconocedorTerminado = Promise.resolve();
-  let pista = null;
   let avisarFinReconocedor = () => {};
   const iniciarReconocedor = () => {
-    if (pista) {
-      try { reconocedor.start(pista); return true; } catch { /* sin soporte para la pista */ }
-    }
     try { reconocedor.start(); return true; } catch { falloTexto = true; avisarFinReconocedor(); return false; }
   };
-  if (Reconocimiento) {
+  function iniciarTranscripcion() {
+    if (!Reconocimiento) return;
     reconocedor = new Reconocimiento();
     reconocedor.lang = 'es-PE';
     reconocedor.continuous = true;
@@ -126,12 +93,52 @@ export async function empezarGrabacion({ alNivel, alTexto, alTerminar } = {}) {
       }
       avisarFin();
     };
-    // En el celular, el micrófono no se puede abrir dos veces a la vez: si el navegador lo permite,
-    // la transcripción escucha la misma pista que se está grabando
-    // (solo en pantallas táctiles: en la computadora ya funciona con su propio micrófono)
-    if (matchMedia('(pointer: coarse)').matches) pista = flujo.getAudioTracks()[0];
     iniciarReconocedor();
   }
+
+  if (tactil) iniciarTranscripcion();
+  let flujo;
+  try {
+    flujo = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+    });
+  } catch (error) {
+    terminado = true;
+    try { reconocedor?.abort(); } catch { /* ya estaba detenido */ }
+    throw error;
+  }
+
+  let grabadora;
+  try {
+    grabadora = new MediaRecorder(flujo, { audioBitsPerSecond: 32000 });
+  } catch {
+    grabadora = new MediaRecorder(flujo);
+  }
+
+  const partes = [];
+  const inicio = performance.now();
+  let porTiempo = false;
+
+  // Nivel de volumen (una barra simple; sin animación propia)
+  let contexto = null;
+  let cuadro = 0;
+  try {
+    contexto = new AudioContext();
+    const analizador = contexto.createAnalyser();
+    analizador.fftSize = 512;
+    contexto.createMediaStreamSource(flujo).connect(analizador);
+    const muestras = new Uint8Array(analizador.fftSize);
+    const medir = () => {
+      analizador.getByteTimeDomainData(muestras);
+      let suma = 0;
+      for (const m of muestras) suma += ((m - 128) / 128) ** 2;
+      alNivel?.(Math.min(1, Math.sqrt(suma / muestras.length) * 4));
+      cuadro = requestAnimationFrame(medir);
+    };
+    medir();
+  } catch { /* sin barra de nivel: la grabación sigue igual */ }
+
+  if (!tactil) iniciarTranscripcion();
 
   grabadora.ondataavailable = (evento) => { if (evento.data.size) partes.push(evento.data); };
 
