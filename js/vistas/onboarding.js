@@ -158,7 +158,7 @@ function paso1() {
 
       ${g.roles.length > 1 ? html`
         <fieldset class="campo campo--grupo" id="rol-exacto">
-          <legend>Usted es…</legend>
+          <legend>Usted es… <span class="campo__opcional">(obligatorio)</span></legend>
           ${cajaError('rol-exacto')}
           <div class="opciones-dos">
             ${g.roles.map((r) => html`
@@ -170,15 +170,15 @@ function paso1() {
         </fieldset>` : ''}
 
       <div class="campo">
-        <label for="su-nombre">Su nombre</label>
-        <p class="campo__ayuda ayuda-paso" id="su-nombre-ayuda">Como le dice la familia. Por ejemplo: Rosa.</p>
+        <label for="su-nombre">Su propio nombre <span class="campo__opcional">(obligatorio)</span></label>
+        <p class="campo__ayuda ayuda-paso" id="su-nombre-ayuda">Como le dice la familia. Por ejemplo: Rosa. El nombre del niño o la niña se pide en el paso siguiente.</p>
         <input type="text" id="su-nombre" name="nombre" class="entrada" maxlength="40" required autocomplete="given-name"
           aria-describedby="su-nombre-ayuda" aria-invalid="false" value="${borrador.nombre}">
         ${cajaError('su-nombre')}
       </div>
 
       <div class="campo">
-        <label for="nombre-familia">Apellido de la familia</label>
+        <label for="nombre-familia">Apellido de la familia <span class="campo__opcional">(obligatorio)</span></label>
         <p class="campo__ayuda ayuda-paso" id="nombre-familia-ayuda">Se verá así: <strong id="vista-familia">${borrador.familia.trim() ? nombreFamilia(borrador.familia) : 'Familia Quispe'}</strong>.</p>
         <input type="text" id="nombre-familia" name="familia" class="entrada" maxlength="40" required autocomplete="family-name"
           aria-describedby="nombre-familia-ayuda" aria-invalid="false" value="${borrador.familia}">
@@ -192,7 +192,7 @@ function paso2() {
     <div class="paso__cuerpo">
       <h2 class="paso__titulo" id="paso-titulo" tabindex="-1">¿A quién acompañan?</h2>
       <p class="campo__ayuda ayuda-paso">Si hay más de un niño o niña, empiece por uno. Podrá cambiar estos datos después.</p>
-      ${camposMenor(borrador.menor)}
+      ${camposMenor(borrador.menor, { quien: borrador.grupo === 'cuida' ? 'nieto' : ['padre', 'madre'].includes(borrador.rol) ? 'hijo' : null })}
     </div>`;
 }
 
@@ -400,7 +400,7 @@ function formularioCodigo({ error } = {}) {
   return html`
     <form class="flujo" id="form-codigo" novalidate>
       <div class="campo">
-        <label for="codigo">Código de invitación</label>
+        <label for="codigo">Código de invitación <span class="campo__opcional">(obligatorio)</span></label>
         <p class="campo__ayuda" id="codigo-ayuda">Son 6 letras y números. Lo encuentra en el mensaje que le enviaron.</p>
         <input type="text" id="codigo" name="codigo" class="entrada entrada--codigo" maxlength="9" autocomplete="off"
           autocapitalize="characters" spellcheck="false" aria-describedby="codigo-ayuda" aria-invalid="false" value="${codigoEscrito}">

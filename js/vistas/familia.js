@@ -214,17 +214,19 @@ export function validarMenor(form, datos, { solo } = {}) {
 }
 
 /** Los dos campos del menor (se usan aquí y al crear el espacio familiar). */
-export function camposMenor(datos) {
+/** quien: "nieto" o "hijo" para decir de quién es el dato (pruebas: dudaban si era su nombre o el del nieto). */
+export function camposMenor(datos, { quien } = {}) {
+  const etiqueta = { nieto: 'Nombre de su nieto o nieta', hijo: 'Nombre de su hijo o hija' }[quien] ?? 'Nombre del niño o la niña';
   return html`
     <div class="campo">
-      <label for="menor-nombre">Nombre del niño o la niña</label>
+      <label for="menor-nombre">${etiqueta} <span class="campo__opcional">(obligatorio)</span></label>
       <p class="campo__ayuda" id="menor-nombre-ayuda">Como lo llaman en casa. Por ejemplo: Mía.</p>
       <input type="text" id="menor-nombre" name="nombre" class="entrada" maxlength="40" required autocomplete="off"
         aria-describedby="menor-nombre-ayuda" aria-invalid="false" value="${datos.nombre}">
       ${cajaError('menor-nombre')}
     </div>
     <div class="campo campo--corto">
-      <label for="menor-edad">Edad</label>
+      <label for="menor-edad">Edad <span class="campo__opcional">(obligatorio)</span></label>
       <p class="campo__ayuda" id="menor-edad-ayuda">En años cumplidos.</p>
       <div class="entrada-con-unidad">
         <input type="text" id="menor-edad" name="edad" class="entrada" inputmode="numeric" maxlength="2" required autocomplete="off"
@@ -314,7 +316,7 @@ function formularioInvitar() {
     <form class="flujo" id="form-invitar" novalidate>
       <div class="paso__cuerpo">
         <div class="campo">
-          <label for="invitado-nombre">¿Cómo se llama?</label>
+          <label for="invitado-nombre">¿Cómo se llama la persona que invita? <span class="campo__opcional">(obligatorio)</span></label>
           <p class="campo__ayuda" id="invitado-nombre-ayuda">El nombre con el que la familia lo conoce. Por ejemplo: Carmen.</p>
           <input type="text" id="invitado-nombre" name="nombre" class="entrada" maxlength="40" required autocomplete="off"
             aria-describedby="invitado-nombre-ayuda" aria-invalid="false" value="${borradorInvitar.nombre}">
@@ -322,7 +324,7 @@ function formularioInvitar() {
         </div>
 
         <fieldset class="campo campo--grupo" id="invitado-rol">
-          <legend>¿Quién es para ${menor()}?</legend>
+          <legend>¿Quién es para ${menor()}? <span class="campo__opcional">(obligatorio)</span></legend>
           <p class="campo__ayuda">Cada rol puede hacer cosas distintas.</p>
           ${cajaError('invitado-rol')}
           <div class="categorias categorias--una">
