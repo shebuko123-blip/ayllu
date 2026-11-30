@@ -225,7 +225,14 @@ export function vistaSituaciones() {
     seccion: 'situaciones',
     contenido: html`
       <div class="pantalla" data-hu="HU17">
-        ${cabecera('Situaciones', `Todo lo que pasa con ${menor()}, guardado en un solo lugar.`)}
+        <div class="pantalla__cabecera pantalla__cabecera--accion">
+          <div>
+            <h1>Situaciones</h1>
+            <p>Todo lo que pasa con ${menor()}, guardado en un solo lugar.</p>
+          </div>
+          <!-- En las pruebas buscaron aquí cómo registrar: el botón está donde lo buscan, con su nombre completo -->
+          <a class="boton boton--secundario" href="#/situaciones/nueva" data-hu="HU09 HU10">${icono('plus')}Registrar situación</a>
+        </div>
 
         ${resumenNovedades()}
 

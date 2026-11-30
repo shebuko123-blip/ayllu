@@ -410,11 +410,14 @@ function formularioCodigo({ error } = {}) {
         <div class="flujo__secundarias">
           <a class="boton boton--fantasma" href="#/inicio">${icono('arrow-left')}Volver a la demostración</a>
         </div>
-        <button type="submit" class="boton boton--primario">${icono('search')}Buscar invitación</button>
+        <button type="submit" class="boton boton--primario">Continuar${icono('arrow-left', 'icono--girado')}</button>
       </div>
       ${error ? html`<template data-error="${error}"></template>` : ''}
     </form>`;
 }
+
+// En las pruebas no quedaba claro que después del código venía un segundo paso para entrar
+const PASOS_CODIGO = ['Escriba el código', 'Revise y entre'];
 
 const ERROR_CODIGO = 'No encontramos una invitación con ese código. Revise las letras o pida un código nuevo a quien le invitó.';
 
@@ -433,6 +436,7 @@ export function vistaInvitacion({ query }) {
       contenido: html`
         <div class="pantalla pantalla--flujo" data-hu="HU05">
           ${cabecera('Entrar con una invitación', 'Escriba el código que le enviaron. No necesita contraseña.')}
+          ${indicadorPasos(1, PASOS_CODIGO)}
           ${formularioCodigo({ error: codigo ? ERROR_CODIGO : null })}
         </div>`,
       alMontar(contenedor) {
@@ -500,6 +504,7 @@ export function vistaInvitacion({ query }) {
           <h1>${quienInvita ? `${quienInvita.nombre} le invita` : 'Le invitan'} a la ${familia.nombre}</h1>
           <p>Para acompañar a ${familia.menor.nombre} desde AYLLU.</p>
         </div>
+        ${indicadorPasos(2, PASOS_CODIGO)}
 
         <section class="tarjeta tarjeta--protagonista bloque invitacion" aria-labelledby="titulo-invitado">
           <div class="persona-actual">

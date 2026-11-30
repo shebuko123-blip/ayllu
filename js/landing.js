@@ -15,7 +15,7 @@ if (escenario) {
   history.replaceState(null, '', location.pathname + location.hash);
 }
 
-// Escenario de apoyo: Carmen todavía no es parte de la familia, así que "Probar AYLLU" la lleva
+// Escenario de apoyo: Carmen todavía no es parte de la familia, así que "Entrar a AYLLU" la lleva
 // a escribir su código en vez de entrar como Rosa. Una vez que acepta, entra como ella misma.
 if (escenarioActual() === 'apoyo' && invitacionPorCodigo(CODIGO_PRUEBA)) {
   for (const enlace of document.querySelectorAll('a[href="app.html#/inicio"]')) {

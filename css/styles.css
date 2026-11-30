@@ -555,6 +555,8 @@ main:focus { outline: none; }
      (un fondo de celda completa quedaba pegado a la etiqueta y al borde de la pantalla) */
   /* Etiquetas en peso normal (la activa en negrita): ocupan menos y dejan aire entre una y otra */
   .seccion, .registrar-inferior { font-weight: 400; }
+  /* «Registrar» siempre en negrita: en las pruebas el «+» solo no se entendía como registrar */
+  .registrar-inferior { font-weight: 700; }
   .seccion[aria-current="page"] { background: transparent; border-block-start-color: transparent; color: var(--secondary-deep); font-weight: 700; }
   /* El ícono tampoco crece más allá de 28 px: con letra "Muy grande" ensanchaba cada espacio
      y las etiquetas quedaban pegadas entre sí y al borde de la pantalla */

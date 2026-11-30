@@ -142,6 +142,24 @@ export function vistaFamilia() {
               </div>
               <a class="boton boton--secundario" href="#/familia/menor">${icono('pencil')}Cambiar datos de ${familia.menor.nombre}</a>
             </section>
+            <!-- En las pruebas buscaron aquí cómo crear una familia y dónde escribir el código (antes solo en «Mi cuenta») -->
+            <section class="bloque" aria-labelledby="titulo-otras-familia" data-hu="HU01 HU05">
+              <h2 id="titulo-otras-familia" class="titulo-chico">Otras opciones</h2>
+              <ul class="lista-opciones">
+                <li>
+                  <a class="opcion-enlace" href="#/bienvenida">
+                    ${icono('plus')}
+                    <span><strong>Crear un espacio familiar nuevo</strong><span class="opcion-enlace__texto">Para empezar una familia desde cero.</span></span>
+                  </a>
+                </li>
+                <li>
+                  <a class="opcion-enlace" href="#/invitacion">
+                    ${icono('key')}
+                    <span><strong>Entrar con un código de invitación</strong><span class="opcion-enlace__texto">Si alguien de la familia le envió un código.</span></span>
+                  </a>
+                </li>
+              </ul>
+            </section>
           </aside>
         </div>
       </div>`,
