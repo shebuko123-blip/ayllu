@@ -232,6 +232,15 @@ for (const panel of document.querySelectorAll('.panel[popover]')) {
 
 $('boton-ayuda').addEventListener('click', () => $('dialogo-ayuda').showModal());
 
+// Vuelve a mostrar "¿Es su primera vez?" en Inicio (se ocultó con "Ya conozco AYLLU")
+$('ayuda-primera-vez').addEventListener('click', () => {
+  guardarPreferencia('guiaPrimeraVez', true);
+  $('dialogo-ayuda').close();
+  if (location.hash === '#/inicio') refrescar();
+  else location.hash = '#/inicio';
+  requestAnimationFrame(() => document.getElementById('titulo-primera-vez')?.focus());
+});
+
 // --- Restaurar la familia de ejemplo --------------------------------------------------------
 
 // En una prueba de usabilidad (escenario abierto desde la landing) no se puede cambiar de

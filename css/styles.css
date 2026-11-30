@@ -1602,6 +1602,14 @@ html[data-contrast="alto"] .aviso { outline: 1px solid var(--ink); }
   text-decoration: none;
 }
 .acceso:hover { background: var(--surface-alt); border-color: var(--ink); }
+button.acceso { inline-size: 100%; font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+.acceso:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.acceso__texto { display: grid; gap: 0.125rem; }
+.acceso__detalle { font-weight: 400; font-size: var(--fs-small); color: var(--ink-muted); }
+/* "¿Es su primera vez?" en Inicio (pruebas de usabilidad, HU46) */
+.primera-vez { display: grid; gap: var(--space-3); }
+.primera-vez .acceso { --cat-tint: var(--secondary-tint); --cat-ink: var(--secondary-deep); }
+.primera-vez h2:focus { outline: none; }
 .acceso .opcion-categoria__icono { grid-row: auto; inline-size: 2.75rem; block-size: 2.75rem; flex: none; }
 .acceso .opcion-categoria__icono .icono { inline-size: 1.5rem; block-size: 1.5rem; }
 

@@ -1091,6 +1091,7 @@ function crearDatosEjemplo() {
       tamanoLetra: 'normal',
       altoContraste: matchMedia('(prefers-contrast: more)').matches,
       ayudasPasos: true,
+      guiaPrimeraVez: true,   // "¿Es su primera vez?" en Inicio, hasta que elija "Ya conozco AYLLU"
     },
     ultimaVisita: {
       rosa: haceTiempo({ horas: 2 }, ahora),

@@ -3,9 +3,12 @@
 // Abuela o abuelo → "Sin respuesta todavía" (HU30), recientes (HU17) y accesos rápidos.
 // Padre o madre → también "Novedades desde su última visita" (HU24).
 
-import { leer, usuarioActivo, esCuidador, integrante, pendientesDe, situacionesOrdenadas, sinRespuesta, novedades } from '../store.js';
 import {
-  html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, etiquetasRevision, CATEGORIAS, listaNombres, ICONO_AVISO,
+  leer, usuarioActivo, esCuidador, integrante, pendientesDe, situacionesOrdenadas, sinRespuesta, novedades,
+  preferencias, guardarPreferencia, puedeInvitar,
+} from '../store.js';
+import {
+  html, avatar, nombreRol, icono, etiquetaCategoria, etiquetaImportante, etiquetasRevision, CATEGORIAS, listaNombres, ICONO_AVISO, avisar,
 } from '../ui.js';
 import { saludo, fechaHumana, hace } from '../fechas.js';
 import { tarjetaSituacion, textoEvento } from './situaciones.js';
@@ -30,7 +33,7 @@ function bandaSaludo(persona) {
     return html`
       <section class="saludo" aria-labelledby="titulo-inicio">
         <div class="saludo__texto">
-          <h1 id="titulo-inicio">${saludo()}, ${persona.nombre}</h1>
+          <h1 id="titulo-inicio" tabindex="-1">${saludo()}, ${persona.nombre}</h1>
           <p>${linea}</p>
         </div>
         <div class="saludo__foto">
@@ -48,7 +51,7 @@ function bandaSaludo(persona) {
   return html`
     <section class="saludo" aria-labelledby="titulo-inicio">
       <div class="saludo__texto">
-        <h1 id="titulo-inicio">Hola, ${persona.nombre}</h1>
+        <h1 id="titulo-inicio" tabindex="-1">Hola, ${persona.nombre}</h1>
         <p>${linea}</p>
       </div>
       <div class="saludo__foto">
@@ -237,6 +240,46 @@ function accesosRapidos() {
     </section>`;
 }
 
+// --- "¿Es su primera vez?" (pruebas de usabilidad, HU46) ------------------------------------------
+// En vez de un recorrido que hay que recordar, la persona elige una tarea y la hace de verdad, con las
+// ayudas de cada paso activadas. Se oculta con "Ya conozco AYLLU" y vuelve desde "Ayuda".
+
+function tareasPrimeraVez(persona) {
+  const registrar = { texto: 'Contar algo que pasó', detalle: 'Registrar una situación, escrita o con su voz', icono: 'plus', href: '#/situaciones/nueva' };
+  const responder = { texto: 'Responder a mi familia', detalle: 'Ver lo que le enviaron y contestar', icono: 'message', href: '#/situaciones' };
+  const verRespuestas = { texto: 'Ver si mi familia respondió', detalle: 'Abrir «Situaciones» y ver lo que le toca', icono: 'list', href: '#/situaciones' };
+  const invitar = { texto: 'Invitar a un familiar', detalle: 'Crear un código para que entre sin contraseña', icono: 'user-plus', href: '#/familia/invitar' };
+  const letra = { texto: 'Agrandar la letra', detalle: 'Elegir el tamaño y el contraste', icono: 'text-size', letra: true };
+  const tareas = esCuidador(persona) ? [registrar, verRespuestas] : [responder, registrar];
+  if (puedeInvitar(persona)) tareas.push(invitar);
+  tareas.push(letra);
+  return tareas;
+}
+
+function primeraVez(persona) {
+  if (preferencias().guiaPrimeraVez === false) return '';
+  return html`
+    <section class="tarjeta tarjeta--apoyo bloque primera-vez" aria-labelledby="titulo-primera-vez" data-hu="HU46">
+      <h2 id="titulo-primera-vez" tabindex="-1">¿Es su primera vez en AYLLU?</h2>
+      <p>Elija qué quiere hacer. Le acompañamos paso a paso, con una ayuda corta en cada pantalla.</p>
+      <ul class="accesos">
+        ${tareasPrimeraVez(persona).map((t) => html`
+          <li>
+            ${t.letra
+              ? html`<button type="button" class="acceso" data-accion="abrir-letra" aria-haspopup="dialog">
+                  <span class="opcion-categoria__icono">${icono(t.icono)}</span>
+                  <span class="acceso__texto"><span>${t.texto}</span><span class="acceso__detalle">${t.detalle}</span></span>
+                </button>`
+              : html`<a class="acceso" href="${t.href}" data-primera-vez>
+                  <span class="opcion-categoria__icono">${icono(t.icono)}</span>
+                  <span class="acceso__texto"><span>${t.texto}</span><span class="acceso__detalle">${t.detalle}</span></span>
+                </a>`}
+          </li>`)}
+      </ul>
+      <p><button type="button" class="boton boton--fantasma" data-accion="ocultar-primera-vez">${icono('x')}Ya conozco AYLLU, ocultar esto</button></p>
+    </section>`;
+}
+
 export function vistaInicio() {
   const persona = usuarioActivo();
   const cuidador = esCuidador(persona);
@@ -246,6 +289,7 @@ export function vistaInicio() {
     contenido: html`
       <div class="pantalla">
         ${bandaSaludo(persona)}
+        ${primeraVez(persona)}
         <div class="dos-columnas">
           <div class="bloque bloque--espacioso">
             ${cuidador
@@ -255,5 +299,26 @@ export function vistaInicio() {
           ${lateralFamilia()}
         </div>
       </div>`,
+    alMontar(contenedor) {
+      const bloque = contenedor.querySelector('.primera-vez');
+      if (!bloque) return;
+      bloque.addEventListener('click', (evento) => {
+        // Quien elige una tarea desde aquí la hace con las ayudas de cada paso (HU46 CA01)
+        // Abre el panel "Letra" directamente: guardar una preferencia vuelve a pintar Inicio y,
+        // con popovertarget, el botón desaparecía antes de abrir el panel (no pasaba nada)
+        if (evento.target.closest('[data-accion="abrir-letra"]')) {
+          const panel = document.getElementById('panel-aa');
+          panel?.showPopover();
+          panel?.querySelector('input[name="tamano-letra"]:checked')?.focus();
+          return;
+        }
+        if (evento.target.closest('[data-primera-vez]') && preferencias().ayudasPasos === false) guardarPreferencia('ayudasPasos', true);
+        if (evento.target.closest('[data-accion="ocultar-primera-vez"]')) {
+          guardarPreferencia('guiaPrimeraVez', false);
+          document.getElementById('titulo-inicio')?.focus();
+          avisar('Listo. Si la necesita otra vez, está en «Ayuda».');
+        }
+      });
+    },
   };
 }
