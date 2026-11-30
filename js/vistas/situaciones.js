@@ -1240,7 +1240,9 @@ function formularioRespuesta(s, yo, { primaria }) {
   const yaRespondi = respondio(s, yo.id);
   const etiqueta = decision ? 'Dejar una observación' : yaRespondi ? 'Agregar algo a su respuesta' : 'Su respuesta';
   const textoBoton = decision ? 'Enviar observación' : 'Enviar respuesta';
-  const titulo = decision ? `${nombre(decision.autor)} ya la atendió` : yaRespondi ? 'Usted ya respondió' : 'Responder';
+  const titulo = decision ? `${nombre(decision.autor)} ya la atendió` : yaRespondi ? 'Usted ya respondió' : `Responder a ${autor}`;
+  // Pruebas (padres): pidieron un "Enterado / Gracias" de un toque cuando ya está resuelto o solo hay que acusar recibo
+  const rapida = !yaRespondi;
 
   return html`
     <section class="tarjeta responder" aria-labelledby="titulo-responder" data-hu="HU26">
@@ -1266,7 +1268,55 @@ function formularioRespuesta(s, yo, { primaria }) {
           <button type="submit" class="boton ${primaria ? 'boton--primario' : 'boton--secundario'}">${icono('send')}${textoBoton}</button>
         </div>
       </form>
+      ${rapida ? html`
+        <div class="respuesta-rapida" data-hu="HU26">
+          <p class="texto-suave">¿No necesita escribir más? Responda con un toque:</p>
+          <button type="button" class="boton boton--secundario" data-accion="respuesta-rapida" data-texto="${RESPUESTA_RAPIDA}">${icono('check')}${RESPUESTA_RAPIDA}</button>
+        </div>` : html`
+        <p><a class="boton boton--fantasma" href="#/situaciones">${icono('arrow-left')}Volver a Situaciones</a></p>`}
     </section>`;
+}
+
+const RESPUESTA_RAPIDA = 'Enterado, gracias';
+
+/**
+ * Lo que le toca ahora a quien mira, en una frase y con un enlace al lugar (pruebas: no distinguían
+ * cómo responder y luego cerrar). Sigue la misma regla D3 que elige la acción primaria.
+ */
+function siguientePaso(s, yo) {
+  if (s.estado === 'cerrada') return '';
+  const soyDestino = s.enviadaA.includes(yo.id);
+  const debeResponder = soyDestino && (!respondio(s, yo.id) || Boolean(opinionPendiente(s, yo.id)));
+  const decide = puedeDecidir(yo);
+  const hayDecision = Boolean(ultimaDecision(s));
+  let texto = '';
+  let destino = '';
+  let boton = '';
+  if (debeResponder) {
+    texto = opinionPendiente(s, yo.id) ? `${nombre(s.autor)} espera su opinión sobre lo que decidió.` : `${nombre(s.autor)} espera su respuesta.`;
+    destino = 'titulo-responder';
+    boton = opinionPendiente(s, yo.id) ? 'Ir a dar su opinión' : 'Ir a responder';
+  } else if (decide && !hayDecision && s.enviadaA.length && s.eventos.some((e) => e.tipo === 'respuesta' && e.autor !== yo.id)) {
+    const quienes = s.enviadaA.filter((id) => respondio(s, id)).map(nombre);
+    texto = `${listaNombres(quienes)} ya le ${quienes.length > 1 ? 'respondieron' : 'respondió'}. Respóndale con lo que decidió y, cuando esté resuelto, ciérrela.`;
+    destino = 'titulo-decidir';
+    boton = 'Ir a responder';
+  } else if (puedeCerrar(yo) && (hayDecision || s.estado === 'respondida')) {
+    texto = 'Si ya está resuelto, el último paso es cerrar la situación.';
+    destino = 'titulo-cierre-paso';
+    boton = 'Ir a cerrar';
+  } else if (!soyDestino && s.enviadaA.length) {
+    texto = 'Todavía no le responden. Le avisaremos cuando lo hagan.';
+  }
+  if (!texto) return '';
+  return html`
+    <div class="aviso aviso--siguiente" data-hu="HU33">
+      ${icono('info-circle')}
+      <div>
+        <p><strong>Lo que sigue:</strong> ${texto}</p>
+        ${destino ? html`<p><button type="button" class="boton boton--secundario" data-accion="ir-a" data-destino="${destino}">${icono('chevron-down')}${boton}</button></p>` : ''}
+      </div>
+    </div>`;
 }
 
 // --- Acuerdo que aplica (HU27) y decisión (HU31) --------------------------------------------
@@ -1294,10 +1344,10 @@ function formularioDecision(s, { primaria, hayDecision }) {
   const borrador = borradoresDecision[s.id] ?? { texto: '', pideOpinion: consultar };
   return html`
     <section class="tarjeta responder" aria-labelledby="titulo-decidir" data-hu="HU31">
-      <h2 id="titulo-decidir" class="titulo-chico">${hayDecision ? 'Agregar otra decisión' : 'Registrar decisión'}</h2>
+      <h2 id="titulo-decidir" class="titulo-chico">${hayDecision ? 'Agregar otra decisión' : destino ? `Responder a ${destino}: ¿qué decidió?` : 'Registrar lo que decidió'}</h2>
       <p class="texto-suave">Cuente qué hizo o qué decidió.${destino ? ` ${destino} lo verá en el hilo.` : ''}</p>
       <form class="campo" id="form-decidir" novalidate>
-        <label for="decision">¿Qué decidió?</label>
+        <label for="decision">¿Qué hizo o qué decidió?</label>
         <textarea id="decision" name="decision" class="entrada entrada--larga" rows="3" maxlength="1000"
           aria-invalid="false">${borrador.texto}</textarea>
         ${cajaError('decision')}
@@ -1350,11 +1400,14 @@ function acciones(s, yo) {
   return html`
     ${soyDestino ? formularioRespuesta(s, yo, { primaria: debeResponder }) : ''}
     ${decide ? formularioDecision(s, { primaria: decidirEsPrincipal, hayDecision }) : ''}
-    <section class="acciones-detalle" aria-label="Otras acciones" data-hu="HU34">
-      <button type="button" class="boton ${cerrarEsPrincipal ? 'boton--primario' : 'boton--secundario'}" data-accion="cerrar">
-        ${icono('circle-check')}Cerrar situación
-      </button>
-      ${!cerrarEsPrincipal && !soyDestino ? html`<p class="texto-suave">Ciérrela cuando ya esté atendida, aunque no le hayan respondido.</p>` : ''}
+    <section class="tarjeta acciones-detalle cierre-paso" aria-labelledby="titulo-cierre-paso" data-hu="HU34">
+      <h2 id="titulo-cierre-paso" class="titulo-chico" tabindex="-1">¿Ya quedó resuelto?</h2>
+      <p class="texto-suave">Cerrar es el último paso: la situación pasa a «Atendida» y queda guardada con todo su hilo.${!cerrarEsPrincipal && !soyDestino ? ' Puede cerrarla aunque no le hayan respondido.' : ''}</p>
+      <div class="grupo-botones">
+        <button type="button" class="boton ${cerrarEsPrincipal ? 'boton--primario' : 'boton--secundario'}" data-accion="cerrar">
+          ${icono('circle-check')}Cerrar situación
+        </button>
+      </div>
     </section>`;
 }
 
@@ -1400,6 +1453,25 @@ async function alAccionar(evento, pintada) {
   }
   // Otra pestaña pudo cambiarla después de pintar: se decide con lo que está guardado ahora
   const s = situacion(pintada.id) ?? pintada;
+
+  if (boton.dataset.accion === 'ir-a') {
+    // Lleva al formulario que toca, con el foco en su título (el router usa #, por eso no es un enlace)
+    const destino = document.getElementById(boton.dataset.destino);
+    if (destino) {
+      destino.setAttribute('tabindex', '-1');
+      destino.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      destino.focus({ preventScroll: true });
+    }
+    return;
+  }
+
+  if (boton.dataset.accion === 'respuesta-rapida') {
+    delete borradoresRespuesta[s.id];
+    responder(s.id, boton.dataset.texto);
+    document.getElementById('ultimo-evento')?.focus();
+    avisar(`Listo. ${nombre(s.autor)} verá «${boton.dataset.texto}» en el hilo.`);
+    return;
+  }
 
   if (boton.dataset.accion === 'enviar-a' || boton.dataset.accion === 'reenviar') {
     const ids = boton.dataset.persona ? [boton.dataset.persona] : s.enviadaA;
@@ -1749,6 +1821,8 @@ export function vistaDetalle({ params }) {
           ${puedeCorregir(s, yo) ? html`
             <p><a class="boton boton--fantasma" href="#/situaciones/${s.id}/editar" data-hu="HU16">${icono('pencil')}Corregir situación</a></p>` : ''}
         </header>
+
+        ${siguientePaso(s, yo)}
 
         ${barraLectura(s)}
 

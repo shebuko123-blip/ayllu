@@ -1518,6 +1518,14 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .responder { display: grid; gap: var(--space-4); }
 .responder .grupo-botones { margin-block-start: var(--space-2); }
 .acciones-detalle { display: grid; justify-items: start; gap: var(--space-2); }
+/* Cerrar como paso aparte, con su título: en las pruebas se confundía con responder */
+.cierre-paso h2:focus { outline: none; }
+/* "Lo que sigue": qué le toca a quien mira, arriba del detalle (molle: orientación, no alarma) */
+.aviso--siguiente { background: var(--secondary-tint); color: var(--ink); }
+.aviso--siguiente > .icono { color: var(--secondary-deep); }
+/* Respuesta rápida "Enterado, gracias" debajo del formulario de respuesta */
+.respuesta-rapida { display: grid; justify-items: start; gap: var(--space-2); margin-block-start: var(--space-4); padding-block-start: var(--space-4); border-block-start: 1px solid var(--border); }
+#titulo-responder:focus, #titulo-decidir:focus { outline: none; }
 .cierre { display: grid; gap: var(--space-3); }
 .cierre h2 { display: flex; align-items: center; gap: var(--space-2); }
 .cierre h2:focus { outline: none; }
