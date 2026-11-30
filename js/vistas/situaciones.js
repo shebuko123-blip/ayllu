@@ -45,21 +45,30 @@ function esperaSuRespuesta(s, yoId) {
   return s.estado !== 'cerrada' && s.enviadaA.includes(yoId) && (!respondio(s, yoId) || Boolean(opinionPendiente(s, yoId)));
 }
 
+/** Quien la registró ya tiene respuesta y todavía no contó qué decidió ni la cerró: le toca a ella (pruebas, T4). */
+function leRespondieron(s, yoId) {
+  return s.autor === yoId && s.estado === 'respondida' && !ultimaDecision(s);
+}
+
 /** Estado general + estado de revisión (HU29, HU33). En la tarjeta, la revisión se omite si ya está atendida. */
 function estados(s, { conRevision = true } = {}) {
   const yoId = usuarioActivoId();
+  const espera = esperaSuRespuesta(s, yoId);
   return html`
     <div class="estados" data-hu="HU29 HU33">
       ${etiquetaEstado(s)}
-      ${conRevision ? etiquetasRevision(s, yoId, { esperaSuRespuesta: esperaSuRespuesta(s, yoId) }) : ''}
+      ${conRevision ? etiquetasRevision(s, yoId, { esperaSuRespuesta: espera })
+        : espera ? html`<span class="etiqueta etiqueta--espera" data-hu="HU38">${icono('message')}Espera su respuesta</span>` : ''}
+      ${leRespondieron(s, yoId) ? html`<span class="etiqueta etiqueta--espera">${icono('message')}Le respondieron</span>` : ''}
     </div>`;
 }
 
 // El filtro elegido se recuerda mientras la pestaña esté abierta (al volver del detalle sigue igual)
 let filtroActual = 'todas';
 
-// HU17 CA04: el historial se muestra de 10 en 10; "Ver 10 más" trae las siguientes
-const POR_GRUPO = 10;
+// HU17 CA04: el historial se muestra en grupos; "Ver más" trae las siguientes.
+// De 5 en 5 tras las pruebas: muchas tarjetas seguidas saturaban a los abuelos
+const POR_GRUPO = 5;
 let mostradas = POR_GRUPO;
 
 /** HU24 CA03: lo que la persona todavía no vio. Se quita al abrirla (CA04). */
@@ -67,27 +76,34 @@ function etiquetaNovedad() {
   return html`<span class="etiqueta etiqueta--novedad" data-hu="HU24">Novedad<span class="visualmente-oculto">: todavía no la abrió</span></span>`;
 }
 
-/** Tarjeta de situación: toda la tarjeta lleva al detalle, pero el enlace es solo el título. */
+/**
+ * Tarjeta de situación: toda la tarjeta lleva al detalle, pero el enlace es solo el título.
+ * Tras las pruebas de usabilidad ("demasiadas etiquetas") lleva solo lo que ayuda a decidir qué abrir:
+ * categoría, "Importante", "Novedad", quién y cuándo (HU17 CA02) y el estado general (HU33 CA05).
+ * "Espera su respuesta" solo si le toca a quien mira; la revisión de cada persona, solo a quien la registró.
+ * La descripción y "Pide respuesta" quedan en el detalle.
+ */
 export function tarjetaSituacion(s) {
   const autor = integrante(s.autor);
+  const yoId = usuarioActivoId();
+  const esMia = s.autor === yoId;
   return html`
     <li>
-      <article class="tarjeta-situacion ${s.importante ? 'tarjeta-situacion--importante' : ''}" data-hu="HU17 HU33">
+      <!-- El borde amarillo solo mientras siga abierta: una importante ya atendida no debe parecer urgente -->
+      <article class="tarjeta-situacion ${esImportanteAbierta(s) ? 'tarjeta-situacion--importante' : ''}" data-hu="HU17 HU33">
         <div class="tarjeta-situacion__etiquetas">
           ${esNovedad(s) ? etiquetaNovedad() : ''}
           ${etiquetaCategoria(s.categoria)}
           ${s.importante ? etiquetaImportante() : ''}
-          ${pendienteDeRespuesta(s) ? etiquetaPideRespuesta('Pendiente de respuesta') : ''}
         </div>
         <h3 class="tarjeta-situacion__titulo">
           <a href="#/situaciones/${s.id}">${s.titulo}</a>
         </h3>
-        ${s.descripcion ? html`<p class="tarjeta-situacion__resumen">${s.descripcion}</p>` : ''}
         <p class="tarjeta-situacion__meta">
           ${avatar(autor)}
-          <span>${s.autor === usuarioActivoId() ? 'Usted' : autor?.nombre} · <time datetime="${iso(s.creadaEn)}">${fechaHumana(s.creadaEn)}</time></span>
+          <span>${esMia ? 'Usted' : autor?.nombre} · <time datetime="${iso(s.creadaEn)}">${fechaHumana(s.creadaEn)}</time></span>
         </p>
-        ${estados(s, { conRevision: s.estado !== 'cerrada' })}
+        ${estados(s, { conRevision: esMia && s.estado !== 'cerrada' })}
       </article>
     </li>`;
 }
@@ -163,22 +179,28 @@ function resultados(filtro) {
       </div>`;
   }
 
-  // Importantes abiertas primero (HU15 CA05); cada grupo se muestra de 10 en 10 (HU17 CA04, 05 sección 2)
-  const todasImportantes = lista.filter(esImportanteAbierta);
-  const todasDemas = lista.filter((s) => !esImportanteAbierta(s));
-  const grupos = [
-    { titulo: 'Importantes', items: todasImportantes.slice(0, mostradas), hu: 'HU15' },
-    { titulo: todasImportantes.length ? 'Las demás' : 'De la más reciente a la más antigua', items: todasDemas.slice(0, mostradas), hu: 'HU17' },
-  ].filter((g) => g.items.length);
+  // Primero lo que le toca responder a quien mira (pruebas: no encontraban qué atender), luego las
+  // importantes abiertas (HU15 CA05) y al final las demás. Cada grupo se muestra de 5 en 5 (HU17 CA04)
+  const yoId = usuarioActivoId();
+  const leToca = lista.filter((s) => esperaSuRespuesta(s, yoId) || leRespondieron(s, yoId));
+  const resto = lista.filter((s) => !leToca.includes(s));
+  const importantes = resto.filter(esImportanteAbierta);
+  const demas = resto.filter((s) => !esImportanteAbierta(s));
+  const hayPrimero = leToca.length || importantes.length;
+  const todos = [
+    { titulo: 'Le toca a usted', items: leToca, hu: 'HU38', clase: 'grupo-situaciones--le-toca' },
+    { titulo: 'Importantes', items: importantes, hu: 'HU15' },
+    { titulo: hayPrimero ? 'Las demás' : 'De la más reciente a la más antigua', items: demas, hu: 'HU17' },
+  ];
+  const grupos = todos.map((g) => ({ ...g, items: g.items.slice(0, mostradas) })).filter((g) => g.items.length);
   const visibles = grupos.flatMap((g) => g.items);
-  // Cuántas se agregan con "Ver más": hasta 10 de cada grupo, y nunca un número negativo
-  // (antes, si quedaban menos de 10, el botón seguía visible con "Ver -5 más", "Ver -15 más"…)
-  const quedan = (grupo) => Math.min(POR_GRUPO, Math.max(0, grupo.length - mostradas));
-  const faltan = quedan(todasImportantes) + quedan(todasDemas);
+  // Cuántas se agregan con "Ver más": hasta 5 de cada grupo, y nunca un número negativo
+  const quedan = (items) => Math.min(POR_GRUPO, Math.max(0, items.length - mostradas));
+  const faltan = todos.reduce((suma, g) => suma + quedan(g.items), 0);
 
   return html`
     ${grupos.map((g, i) => html`
-      <section class="grupo-situaciones" aria-labelledby="grupo-${i}" data-hu="${g.hu}">
+      <section class="grupo-situaciones ${g.clase ?? ''}" aria-labelledby="grupo-${i}" data-hu="${g.hu}">
         <h2 id="grupo-${i}" class="grupo-situaciones__titulo">${g.titulo}</h2>
         <ul class="lista-situaciones">${g.items.map(tarjetaSituacion)}</ul>
       </section>`)}
