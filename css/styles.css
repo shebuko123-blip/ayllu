@@ -1381,6 +1381,9 @@ html[data-contrast="alto"] .pasos__segmento { outline: 1px solid var(--secondary
 .grabador__nivel { inline-size: min(100%, 16rem); block-size: 0.75rem; border-radius: var(--radius-pill); background: var(--surface-alt); overflow: hidden; }
 .grabador__nivel span { display: block; block-size: 100%; background: var(--secondary); transform: scaleX(0); transform-origin: left; }
 .grabador__vivo { max-inline-size: var(--reading-max); color: var(--ink-muted); font-style: italic; }
+/* Estado del grabador en palabras: "Todavía no está grabando" y "Guardando su nota…" (heurística 1) */
+.grabador__estado { display: flex; align-items: center; justify-content: center; gap: var(--space-2); text-align: start; font-size: var(--fs-lead); font-weight: 700; color: var(--ink); }
+.grabador__estado .icono { flex: none; inline-size: 1.5rem; block-size: 1.5rem; color: var(--secondary); }
 .grabador__lista { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-lead); font-weight: 700; color: var(--success); }
 .grabador__acciones { justify-content: center; }
 .boton--fantasma-peligro { color: var(--danger); }

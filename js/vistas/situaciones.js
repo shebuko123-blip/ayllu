@@ -396,6 +396,8 @@ function paso1() {
     <fieldset class="campo campo--grupo" id="categoria" data-hu="HU09 HU10">
       <legend class="paso__titulo" id="paso-titulo" tabindex="-1">¿De qué trata?</legend>
       <p class="campo__ayuda ayuda-paso">Elija una opción. Podrá cambiarla después sin perder lo que escriba.</p>
+      ${borrador.audio ? html`
+        <p class="aviso aviso--info" data-hu="HU12">${icono('circle-check')}<span>Su nota de voz (${duracionTexto(borrador.audio.duracion)}) sigue guardada. Cambiar de opción no la borra.</span></p>` : ''}
       ${cajaError('categoria')}
       <div class="categorias">
         ${Object.entries(CATEGORIAS).map(([clave, c]) => html`
@@ -451,6 +453,7 @@ function campoMotivo() {
 let grabacion = null;          // { detener, cancelar, inicio } mientras graba
 let textoEnVivo = '';          // lo que se va entendiendo mientras habla
 let reproductor = null;        // <audio> para "Escuchar" antes de guardar (CA03)
+let guardandoNota = false;     // entre "Terminar de grabar" y la nota lista: se dice qué está pasando (heurística 1)
 
 // Si sale del flujo (otra sección, Atrás del navegador), el micrófono se apaga
 window.addEventListener('hashchange', () => {
@@ -476,25 +479,27 @@ function caminos() {
 }
 
 function grabador() {
-  const grabando = Boolean(grabacion);
+  const grabando = Boolean(grabacion) && !guardandoNota;
   const nota = borrador.audio;
   return html`
     <section class="grabador" id="grabador" aria-labelledby="grabador-titulo" data-hu="HU12 HU13">
       <h3 id="grabador-titulo" class="visualmente-oculto">Nota de voz</h3>
       ${!nota && !grabando ? html`
-        <p class="campo__ayuda ayuda-paso" id="grabador-ayuda">Toque una vez para empezar y otra vez para terminar, hasta ${duracionHablada(MAX_SEGUNDOS)}. La primera vez, su navegador le pedirá permiso para usar el micrófono: toque «Permitir».</p>` : ''}
+        <p class="campo__ayuda ayuda-paso" id="grabador-ayuda">Toque «Empezar a grabar», hable y toque «Terminar de grabar». Puede hablar hasta ${duracionHablada(MAX_SEGUNDOS)}. La primera vez, su navegador le pedirá permiso para usar el micrófono: toque «Permitir».</p>` : ''}
 
-      ${grabando ? html`
+      ${guardandoNota ? html`
+        <p class="grabador__estado" role="status">${icono('clock')}<span>Guardando su nota${puedeTranscribir() ? ' y pasándola a texto' : ''}… Espere un momento.</span></p>`
+      : grabando ? html`
         <button type="button" class="grabador__boton grabador__boton--grabando" id="boton-grabar" data-accion="detener-grabacion">
           <span class="grabador__circulo">${icono('player-stop')}</span>
-          <span class="grabador__texto">Detener</span>
+          <span class="grabador__texto">Terminar de grabar</span>
         </button>
         <p class="grabador__tiempo">
           <span class="grabador__punto" aria-hidden="true"></span>
           Grabando · <span id="grabador-tiempo">${duracionTexto((performance.now() - grabacion.inicio) / 1000)}</span> de ${duracionTexto(MAX_SEGUNDOS)}
         </p>
         <div class="grabador__nivel" aria-hidden="true"><span id="grabador-nivel"></span></div>
-        ${puedeTranscribir() ? html`<p class="grabador__vivo" id="grabador-vivo">${textoEnVivo || 'Lo que diga aparecerá aquí por escrito.'}</p>` : ''}`
+        ${puedeTranscribir() ? html`<p class="grabador__vivo" id="grabador-vivo">${textoEnVivo || 'Lo que diga aparecerá aquí por escrito. Si no aparece mientras habla, aparecerá al terminar.'}</p>` : ''}`
       : nota ? html`
         <p class="grabador__lista">${icono('circle-check')}<span>Nota de voz lista · <span class="visualmente-oculto">${duracionHablada(nota.duracion)}</span><span aria-hidden="true">${duracionTexto(nota.duracion)}</span></span></p>
         <div class="grupo-botones grabador__acciones">
@@ -503,9 +508,10 @@ function grabador() {
           <button type="button" class="boton boton--fantasma boton--fantasma-peligro" data-accion="descartar-nota">${icono('trash')}Descartar</button>
         </div>`
       : html`
-        <button type="button" class="grabador__boton" id="boton-grabar" data-accion="grabar" aria-describedby="grabador-ayuda">
+        <p class="grabador__estado" id="grabador-estado">${icono('info-circle')}<span>Todavía no está grabando. Toque el botón para empezar.</span></p>
+        <button type="button" class="grabador__boton" id="boton-grabar" data-accion="grabar" aria-describedby="grabador-estado grabador-ayuda">
           <span class="grabador__circulo">${icono('microphone')}</span>
-          <span class="grabador__texto">Tocar para grabar</span>
+          <span class="grabador__texto">Empezar a grabar</span>
         </button>`}
       ${cajaError('boton-grabar')}
 
@@ -587,13 +593,14 @@ async function grabar() {
   borrador.avisoMicrofono = false;
   refrescar();
   document.getElementById('boton-grabar')?.focus();
-  anunciar('Grabando. Cuando termine, toque «Detener».');
+  anunciar('Grabando. Cuando termine, toque «Terminar de grabar».');
   reloj = setInterval(mostrarTiempo, 500);
 }
 
 function terminarGrabacion({ url, duracion, transcripcion, sinTexto, porTiempo }) {
   clearInterval(reloj);
   grabacion = null;
+  guardandoNota = false;
   if (!borrador) return;
   if (duracion < MIN_SEGUNDOS) {
     refrescar();
@@ -613,7 +620,11 @@ function terminarGrabacion({ url, duracion, transcripcion, sinTexto, porTiempo }
 }
 
 function detenerGrabacion() {
-  grabacion?.detener();
+  if (!grabacion) return;
+  clearInterval(reloj);
+  guardandoNota = true;
+  refrescar();
+  grabacion.detener();
   anunciar('Guardando su nota…');
 }
 
@@ -623,6 +634,7 @@ function cancelarGrabacion() {
   dictado?.detener();
   grabacion?.cancelar();
   grabacion = null;
+  guardandoNota = false;
   detenerReproductor();
 }
 
@@ -970,6 +982,10 @@ export function vistaRegistrar({ query }) {
         <form class="flujo" id="flujo-registrar" novalidate>
           ${cuerpo}
 
+          ${paso === 3 ? html`
+            <!-- En las pruebas dudaban si enviar también guardaba, o si guardar avisaba: se dicen las dos cosas -->
+            <p class="aviso aviso--info">${icono('info-circle')}<span>Al enviar, la situación queda guardada en «Situaciones» y le llega un aviso a quien marcó.</span></p>` : ''}
+
           <div class="flujo__acciones">
             <div class="flujo__secundarias">
               ${paso > 1
@@ -992,7 +1008,7 @@ export function vistaRegistrar({ query }) {
         if (grabacion) {
           // Mientras graba, primero hay que terminar la nota
           document.getElementById('boton-grabar')?.focus();
-          anunciar('Primero toque «Detener» para terminar la nota de voz.');
+          anunciar('Primero toque «Terminar de grabar» para terminar la nota de voz.');
           return;
         }
         const conError = validarPaso(form);
